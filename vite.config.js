@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  publicDir: command === 'serve' ? 'public' : false,
   build: {
     rolldownOptions: {
       output: {
@@ -11,4 +12,4 @@ export default defineConfig({
     cssCodeSplit: false,
     chunkSizeWarningLimit: 600,
   },
-});
+}));

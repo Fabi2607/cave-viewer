@@ -35,6 +35,11 @@ describe('Maulwurfstunnel_Seitengang.3d', () => {
     }
   });
 
+  // Verified against `dump3d` (Survex 1.4.20): 42 named nodes
+  it('station count matches Survex dump3d output', () => {
+    expect(result.stations.size).toBe(42);
+  });
+
   it('has legs', () => {
     expect(result.legs.length).toBeGreaterThan(0);
     for (const leg of result.legs) {
@@ -48,6 +53,21 @@ describe('Maulwurfstunnel_Seitengang.3d', () => {
     const survey = result.legs.filter(l => !(l.flags & LEG_SPLAY));
     expect(splays.length).toBeGreaterThan(0);
     expect(survey.length).toBeGreaterThan(0);
+  });
+
+  // Verified against `dump3d --legs` (Survex 1.4.20): survey=42, splays=213, survey length=130.41 m
+  it('leg counts and survey length match Survex dump3d output', () => {
+    const survey = result.legs.filter(l => !(l.flags & LEG_SPLAY));
+    const splays = result.legs.filter(l => l.flags & LEG_SPLAY);
+    expect(survey.length).toBe(42);
+    expect(splays.length).toBe(213);
+
+    let surveyLen = 0;
+    for (const leg of survey) {
+      const dx = leg.toX - leg.fromX, dy = leg.toY - leg.fromY, dz = leg.toZ - leg.fromZ;
+      surveyLen += Math.sqrt(dx*dx + dy*dy + dz*dz);
+    }
+    expect(surveyLen).toBeCloseTo(130.41, 1);
   });
 
   it('coordinates are in meters (not cm)', () => {
@@ -87,6 +107,23 @@ describe('Riesending.3d', () => {
   it('has many stations and legs', () => {
     expect(result.stations.size).toBeGreaterThan(100);
     expect(result.legs.length).toBeGreaterThan(100);
+  });
+
+  // Verified against `dump3d --legs` (Survex 1.4.20): 4536 named nodes, survey=4436, splays=1965, survey length=27781.04 m
+  it('station count, leg counts and survey length match Survex dump3d output', () => {
+    expect(result.stations.size).toBe(4536);
+
+    const survey = result.legs.filter(l => !(l.flags & LEG_SPLAY));
+    const splays = result.legs.filter(l => l.flags & LEG_SPLAY);
+    expect(survey.length).toBe(4436);
+    expect(splays.length).toBe(1965);
+
+    let surveyLen = 0;
+    for (const leg of survey) {
+      const dx = leg.toX - leg.fromX, dy = leg.toY - leg.fromY, dz = leg.toZ - leg.fromZ;
+      surveyLen += Math.sqrt(dx*dx + dy*dy + dz*dz);
+    }
+    expect(surveyLen).toBeCloseTo(27781.04, 1);
   });
 
   it('all station coordinates are finite and in meters', () => {

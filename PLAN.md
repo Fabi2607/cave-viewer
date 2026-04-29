@@ -44,7 +44,7 @@ After completing any meaningful unit of work, follow these steps in order:
   - [x] Coordinate transform: flip from Survex left-handed (Z-up) to Three.js right-handed (Y-up)
   - [x] Return a normalized `CaveData` object: `{ stations: Map, legs: [], metadata }`
 - [x] Write vitest unit tests against 2 real `.3d` sample files (checked into `test/fixtures/`)
-- [ ] Confirm station counts and total length match Survex's own output
+- [x] Confirm station counts and total length match Survex's own output
 
 **Exit criteria:** Parser returns correct station/leg data for all fixture files; tests pass.
 
@@ -54,18 +54,18 @@ After completing any meaningful unit of work, follow these steps in order:
 
 **Goal:** Display a parsed cave centerline in 3D with working camera controls.
 
-- [ ] `src/renderer/scene.js`: create renderer, scene, lights; resize handler
-- [ ] `src/renderer/centerline.js`:
-  - [ ] Build `THREE.BufferGeometry` from leg endpoint pairs
-  - [ ] Render as `THREE.LineSegments`; splays get a separate material (thinner, 40% opacity)
-- [ ] `src/renderer/stations.js`:
-  - [ ] Render as `THREE.Points` or small instanced spheres
-  - [ ] Entrance station highlighted with a distinct color
-- [ ] `src/controls/camera.js`:
-  - [ ] `OrbitControls` as base
-  - [ ] Auto-fit camera to bounding box on load
-  - [ ] Keyboard shortcuts: `P` → plan view (top-down), `E` → elevation view, `R` → reset
-- [ ] Load a fixture `.3d` file at startup for development
+- [x] `src/renderer/scene.js`: create renderer, scene, lights; resize handler
+- [x] `src/renderer/centerline.js`:
+  - [x] Build `THREE.BufferGeometry` from leg endpoint pairs
+  - [x] Render as `THREE.LineSegments`; splays get a separate material (thinner, 40% opacity)
+- [x] `src/renderer/stations.js`:
+  - [x] Render as `THREE.Points` or small instanced spheres
+  - [x] Entrance station highlighted with a distinct color
+- [x] `src/controls/camera.js`:
+  - [x] `OrbitControls` as base
+  - [x] Auto-fit camera to bounding box on load
+  - [x] Keyboard shortcuts: `P` → plan view (top-down), `E` → elevation view, `R` → reset
+- [x] Load a fixture `.3d` file at startup for development
 
 **Exit criteria:** Can orbit, zoom, and pan around a real cave survey; plan/elevation shortcuts work.
 

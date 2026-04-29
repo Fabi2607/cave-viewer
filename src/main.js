@@ -1,37 +1,38 @@
 import * as THREE from 'three';
+import { createScene } from './renderer/scene.js';
+import { buildCenterline } from './renderer/centerline.js';
+import { buildStations } from './renderer/stations.js';
+import { createCamera } from './controls/camera.js';
+import { parseSurvex3d } from './parsers/survex3d.js';
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(window.devicePixelRatio);
-renderer.setSize(window.innerWidth, window.innerHeight);
-document.body.appendChild(renderer.domElement);
+const canvas = document.querySelector('canvas');
+const { renderer, scene } = createScene(canvas);
+const { camera, update: updateControls, setBoundingBox } = createCamera(renderer, scene);
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x111111);
+async function loadFile(url) {
+  const resp = await fetch(url);
+  const buffer = await resp.arrayBuffer();
+  const caveData = parseSurvex3d(buffer);
 
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 0, 4);
+  const centerline = buildCenterline(caveData.legs);
+  const stations = buildStations(caveData.stations);
+  scene.add(centerline);
+  scene.add(stations);
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.4));
-const dirLight = new THREE.DirectionalLight(0xffffff, 1);
-dirLight.position.set(5, 10, 7);
-scene.add(dirLight);
+  const box = new THREE.Box3().setFromObject(centerline);
+  setBoundingBox(box);
 
-const cube = new THREE.Mesh(
-  new THREE.BoxGeometry(),
-  new THREE.MeshStandardMaterial({ color: 0x4488ff })
-);
-scene.add(cube);
+  const info = document.getElementById('info');
+  if (info) {
+    info.textContent = `${caveData.metadata.title} — ${caveData.stations.size} stations, ${caveData.legs.length} legs`;
+  }
+}
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+loadFile('/fixtures/Riesending.3d').catch(console.error);
 
 function animate() {
   requestAnimationFrame(animate);
-  cube.rotation.x += 0.01;
-  cube.rotation.y += 0.015;
+  updateControls();
   renderer.render(scene, camera);
 }
 animate();
