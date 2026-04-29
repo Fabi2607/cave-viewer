@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { parseSurvex3d, STN_ENTRANCE, STN_UNDERGROUND, LEG_SPLAY } from '../../src/parsers/survex3d.js';
@@ -95,9 +95,13 @@ describe('Maulwurfstunnel_Seitengang.3d', () => {
 
 // ─── Riesending.3d (medium, ~240 kB) ──────────────────────────────────────────
 
-describe('Riesending.3d', () => {
-  const result = parseSurvex3d(loadFixture('Riesending.3d'));
-
+describe.skipIf(!existsSync(join(fixtures, 'Riesending.3d')))('Riesending.3d', () => {
+    let result = null;
+  try {
+   result = parseSurvex3d(loadFixture('Riesending.3d'));
+  } catch(e) {
+  }
+      
   it('parses metadata correctly', () => {
     expect(result.metadata.title).toBe('Riesending.3d');
     expect(result.metadata.coordSys).toBe('epsg:31258');
