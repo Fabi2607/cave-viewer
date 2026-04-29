@@ -1,0 +1,102 @@
+import * as THREE from 'three';
+
+export function createUI({ camera, controls, renderer, centerline, stations }) {
+  createLayerToggles(centerline, stations);
+  createScaleBar(camera, controls);
+  createTooltip(camera, controls, renderer, stations);
+}
+
+function createLayerToggles(centerline, stations) {
+  const toolbar = document.createElement('div');
+  toolbar.id = 'toolbar';
+
+  const defs = [
+    { label: 'Survey',   obj: centerline.getObjectByName('survey') },
+    { label: 'Splays',   obj: centerline.getObjectByName('splays') },
+    { label: 'Surface',  obj: centerline.getObjectByName('surface') },
+    { label: 'Stations', obj: stations },
+  ];
+
+  for (const { label, obj } of defs) {
+    if (!obj) continue;
+    const row = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.addEventListener('change', () => { obj.visible = cb.checked; });
+    row.append(cb, ' ', label);
+    toolbar.appendChild(row);
+  }
+
+  document.body.appendChild(toolbar);
+}
+
+function createScaleBar(camera, controls) {
+  const el = document.createElement('div');
+  el.id = 'scalebar';
+  const label = document.createElement('span');
+  label.id = 'scalebar-label';
+  const line = document.createElement('div');
+  line.id = 'scalebar-line';
+  el.append(label, line);
+  document.body.appendChild(el);
+
+  function update() {
+    const dist = camera.position.distanceTo(controls.target);
+    const fovRad = camera.fov * (Math.PI / 180);
+    const unitsPerPx = (2 * dist * Math.tan(fovRad / 2)) / window.innerHeight;
+
+    const rawUnits = 100 * unitsPerPx;
+    const mag = Math.pow(10, Math.floor(Math.log10(rawUnits)));
+    const n = rawUnits / mag;
+    const nice = n >= 5 ? 5 * mag : n >= 2 ? 2 * mag : mag;
+
+    const barPx = Math.round(nice / unitsPerPx);
+    line.style.width = barPx + 'px';
+    label.textContent = nice >= 1000 ? `${nice / 1000} km` : `${nice} m`;
+  }
+
+  controls.addEventListener('change', update);
+  window.addEventListener('resize', update);
+  update();
+}
+
+function createTooltip(camera, controls, renderer, stationsGroup) {
+  const el = document.createElement('div');
+  el.id = 'tooltip';
+  document.body.appendChild(el);
+
+  const raycaster = new THREE.Raycaster();
+  const mouse = new THREE.Vector2();
+
+  const pointsObjs = [];
+  stationsGroup.traverse(obj => {
+    if (obj.isPoints && obj.userData.stations) pointsObjs.push(obj);
+  });
+
+  renderer.domElement.addEventListener('mousemove', (e) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.x =  ((e.clientX - rect.left) / rect.width)  * 2 - 1;
+    mouse.y = -((e.clientY - rect.top)  / rect.height) * 2 + 1;
+
+    const dist = camera.position.distanceTo(controls.target);
+    const fovRad = camera.fov * (Math.PI / 180);
+    const unitsPerPx = (2 * dist * Math.tan(fovRad / 2)) / window.innerHeight;
+    raycaster.params.Points = { threshold: unitsPerPx * 6 };
+
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(pointsObjs, false);
+
+    if (hits.length) {
+      const { name, depth } = hits[0].object.userData.stations[hits[0].index];
+      el.textContent = `${name}  −${depth.toFixed(0)} m`;
+      el.style.display = 'block';
+      el.style.left = (e.clientX + 14) + 'px';
+      el.style.top  = (e.clientY - 24) + 'px';
+    } else {
+      el.style.display = 'none';
+    }
+  });
+
+  renderer.domElement.addEventListener('mouseleave', () => { el.style.display = 'none'; });
+}

@@ -19,6 +19,28 @@
       color: #888; font: 11px/1.7 monospace; text-align: right;
       pointer-events: none;
     }
+    #toolbar {
+      position: absolute; top: 10px; left: 12px;
+      display: flex; flex-direction: column; gap: 2px;
+      color: #ccc; font: 12px/1.8 monospace;
+    }
+    #toolbar label { cursor: pointer; user-select: none; }
+    #toolbar input[type=checkbox] { cursor: pointer; margin-right: 5px; accent-color: #4af; }
+    #scalebar {
+      position: absolute; bottom: 40px; left: 12px;
+      color: #ccc; font: 11px/1 monospace;
+      pointer-events: none;
+    }
+    #scalebar-line {
+      border: 1px solid #aaa; border-top: none;
+      height: 5px; margin-top: 3px;
+    }
+    #tooltip {
+      position: absolute; display: none;
+      background: rgba(0,0,0,.75); color: #eee;
+      font: 12px/1 monospace; padding: 4px 8px;
+      border-radius: 3px; pointer-events: none; white-space: nowrap;
+    }
   </style>
 </head>
 <body>

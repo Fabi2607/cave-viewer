@@ -61,3 +61,32 @@ Implemented the core rendering pipeline and replaced the spinning-cube smoke tes
 **Decision:** Legs store absolute world coords (decided in Phase 2), so `buildCenterline` can build `Float32BufferAttribute` directly without any secondary lookup — no intermediate arrays.
 
 Build: 539 kB (unchanged); all 14 parser tests pass.
+
+## 2026-04-29 — Phase 4: Polish Renderer
+
+Implemented depth colorization, layer toggles, scale bar, and station hover labels.
+
+**Depth colorization** (`centerline.js`):
+- `buildCenterline(legs, entranceY)` now accepts the entrance elevation (computed in `main.js` from entrance-flagged stations, falling back to max Y).
+- Computes `t = (entranceY − y) / depthRange` per vertex; maps to HSL hue `t × 240°` — red at entrance (t=0), blue at deepest (t=1), matching PLAN.md spec.
+- Surface legs are split into their own `LineSegments` named `'surface'` (60% opacity, vertex-colored); splays keep their grey 40%-opacity material; survey legs get `vertexColors: true`.
+
+**Layer toggles** (`controls/ui.js` — new file):
+- DOM toolbar (top-left) with one checkbox per layer: Survey, Splays, Surface, Stations.
+- Each toggle drives `object.visible` on the named Three.js child; missing layers (e.g. no surface legs in Maulwurfstunnel) are silently skipped.
+
+**Scale bar** (`controls/ui.js`):
+- Computes `unitsPerPixel = 2 × dist × tan(fov/2) / windowHeight` where `dist` = camera-to-target distance.
+- Picks a nice round bar width (powers of 10 × 1/2/5) that fits within ~100 px; updates on `controls.change` and `resize`.
+- Positioned bottom-left to avoid conflict with the info bar at bottom-center.
+
+**Station hover tooltip** (`controls/ui.js`):
+- `THREE.Raycaster` against all `Points` objects that carry `userData.stations` (array of `{name, depth}`).
+- Raycasting threshold is dynamic: `6 × unitsPerPixel` so the hit area stays ~6 screen pixels regardless of zoom.
+- Tooltip shows station name and depth below entrance in metres.
+
+**`stations.js`**: `buildStations(stations, entranceY)` now stores `userData.stations = [{name, depth}]` per-index on each Points object for raycasting lookup.
+
+**`main.js`**: computes `entranceY`; passes to both builders; calls `createUI` after `setBoundingBox` so scale bar initialises with the correct camera distance.
+
+Build: 544 kB; all 14 parser tests pass.

@@ -75,15 +75,15 @@ After completing any meaningful unit of work, follow these steps in order:
 
 **Goal:** Make the viewer visually useful for cavers.
 
-- [ ] **Depth colorization** (`src/renderer/centerline.js`):
-  - [ ] Identify entrance station from `.3d` flags
-  - [ ] Compute depth per station (Z relative to entrance)
-  - [ ] Apply vertex colors to `BufferGeometry` using a warm→cold gradient (red at entrance, blue at deepest)
-- [ ] **Layer toggles** (`src/controls/ui.js`):
-  - [ ] Toolbar with checkboxes: centerline, splays, stations, surface legs
-  - [ ] Toggle visibility of corresponding Three.js objects
-- [ ] **Scale bar**: calculate pixel-per-metre ratio from camera FOV and distance; draw a 2D overlay
-- [ ] **Station labels**: on hover, show station name + depth in a tooltip (raycasting against a Points object)
+- [x] **Depth colorization** (`src/renderer/centerline.js`):
+  - [x] Identify entrance station from `.3d` flags
+  - [x] Compute depth per station (Z relative to entrance)
+  - [x] Apply vertex colors to `BufferGeometry` using a warm→cold gradient (red at entrance, blue at deepest)
+- [x] **Layer toggles** (`src/controls/ui.js`):
+  - [x] Toolbar with checkboxes: centerline, splays, stations, surface legs
+  - [x] Toggle visibility of corresponding Three.js objects
+- [x] **Scale bar**: calculate pixel-per-metre ratio from camera FOV and distance; draw a 2D overlay
+- [x] **Station labels**: on hover, show station name + depth in a tooltip (raycasting against a Points object)
 - [ ] **Minimap** (optional but recommended): small orthographic top-down view in a corner overlay
 
 **Exit criteria:** A seasoned caver can read the depth structure and navigate the survey.
