@@ -6,16 +6,27 @@ See [IDEA.md](./IDEA.md) for the full architecture rationale and design decision
 
 ---
 
+## Development Workflow
+
+After completing any meaningful unit of work, follow these steps in order:
+
+1. **Progress log** — append an entry to `PROGRESS.md` describing what was done, what was learned, and any blockers or decisions made. Use the date as a heading.
+2. **Build & test** — run `npm run build` and `npm test` (or the equivalent for the current phase). Fix any failures before continuing.
+3. **Update this plan** — tick off completed checklist items; add or adjust items if the work revealed something new.
+4. **Commit** — stage all relevant changes and create a focused git commit. Message format: `phase N: <short description>`. Include `PROGRESS.md` and `PLAN.md` in the same commit as the code changes.
+
+---
+
 ## Phase 1 — Project Scaffold
 
 **Goal:** Get a working Vite + Three.js dev environment with the folder structure in place.
 
-- [ ] `npm init` and install `three`, `vite`, `vitest`
-- [ ] Create `index.html` shell with a full-screen canvas
-- [ ] Set up `vite.config.js` to produce a single self-contained bundle (no code-splitting, inline assets)
-- [ ] Wire up `src/main.js` as entrypoint; confirm Three.js renders a spinning cube (smoke test)
-- [ ] Add `.gitignore` (node_modules, dist)
-- [ ] Add `README.md` with build/dev instructions
+- [x] `npm init` and install `three`, `vite`, `vitest`
+- [x] Create `index.html` shell with a full-screen canvas
+- [x] Set up `vite.config.js` to produce a single self-contained bundle (no code-splitting, inline assets)
+- [x] Wire up `src/main.js` as entrypoint; confirm Three.js renders a spinning cube (smoke test)
+- [x] Add `.gitignore` (node_modules, dist)
+- [x] Add `README.md` with build/dev instructions
 
 **Exit criteria:** `npm run dev` shows a Three.js scene; `npm run build` produces a `dist/` bundle.
 
