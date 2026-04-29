@@ -132,22 +132,52 @@ After completing any meaningful unit of work, follow these steps in order:
 
 ---
 
-## Phase 7 — VSCode Extension
+## Phase 7 — VSCode Extension Integration
 
-**Goal:** Open `.3d` and `.lox` files directly in VSCode using the viewer bundle.
+**Goal:** Open `.3d` and `.lox` files directly in VSCode by integrating the viewer into the existing `therion-vscode-plugin` extension at `/home/fkantere/Caving/Projects/therion-vscode-plugin`.
 
-- [ ] Scaffold a VSCode extension with `yo code` or by hand in `vscode-extension/`
-- [ ] `package.json` contributions:
-  - `customEditors` for `*.3d` and `*.lox`
-  - Commands: *Open in Cave Viewer*, *Show Plan View*, *Show Elevation View*
-- [ ] `CaveViewerEditorProvider`:
-  - [ ] Create `WebviewPanel` with `localResourceRoots` pointing at `dist/`
-  - [ ] Load the `dist/index.html` bundle into the webview
-  - [ ] Read file via `vscode.workspace.fs.readFile` → postMessage `load-file`
-  - [ ] Handle `station-clicked` messages (e.g., show in status bar or output panel)
+**No new extension scaffold** — `therion-vscode-plugin` (`therion-th2-editor`) is already a mature TypeScript + esbuild extension. We add a second editor provider to it.
+
+### 7.1 — Build integration
+
+- [ ] In `cave-viewer/package.json`: add `"files": ["dist"]` and `"prepare": "npm run build"` so the bundle is built automatically when installed
+- [ ] In `therion-vscode-plugin/package.json`: add `"cave-viewer": "file:../cave-viewer"` to `dependencies`; run `npm install` once to trigger the initial build
+- [ ] In `therion-vscode-plugin/package.json`: add a `"prebuild"` script — `cd ../cave-viewer && npm run build` — so the viewer is always up to date before the extension is packaged
+- [ ] `CaveViewerEditorProvider` sets `localResourceRoots` to `context.extensionUri + /node_modules/cave-viewer/dist/`
+
+### 7.2 — `CaveViewerEditorProvider.ts`
+
+Create `therion-vscode-plugin/src/CaveViewerEditorProvider.ts`:
+
+- [ ] Implement `vscode.CustomReadonlyEditorProvider` (cave surveys are read-only)
+- [ ] `resolveCustomEditor`: create `WebviewPanel`, set `localResourceRoots` to `out/cave-viewer/`
+- [ ] Load `out/cave-viewer/index.html` content, rewrite asset paths to `webview.asWebviewUri(...)` before setting `webviewPanel.webview.html`
+- [ ] Read file bytes via `vscode.workspace.fs.readFile(document.uri)` → convert to `ArrayBuffer` → postMessage `{ type: 'load-file', name: filename, data: buffer }`
+- [ ] Listen for `station-clicked` messages → show `{ name, depth }` in the VSCode status bar
+
+### 7.3 — Extension manifest (`package.json`)
+
+In `therion-vscode-plugin/package.json`, add under `contributes`:
+
+- [ ] `customEditors` entry for `*.3d` (viewType `therion.caveViewer3d`, priority `default`)
+- [ ] `customEditors` entry for `*.lox` (viewType `therion.caveViewerLox`, priority `default`)
+- [ ] Commands: *Cave Viewer: Plan View*, *Cave Viewer: Elevation View*, *Cave Viewer: Reset View* (each posts the corresponding `set-view` message)
+
+### 7.4 — Wire up in `extension.ts`
+
+- [ ] Import and register `CaveViewerEditorProvider` alongside the existing `Th2EditorProvider` in `activate()`
+
+### 7.5 — CSP & asset loading
+
+- [ ] Verify Three.js shaders load under the webview CSP (may need `'unsafe-eval'` or inline-shader workaround)
+- [ ] Test on both Linux and Windows dev Extension Host windows
+
+### 7.6 — Integration test
+
 - [ ] Test with `.vsix` package install in a dev Extension Host window
+- [ ] Verify double-clicking a `.3d` file opens the 3D viewer without errors in the dev console
 
-**Exit criteria:** Double-clicking a `.3d` file in the VSCode explorer opens the 3D viewer.
+**Exit criteria:** Double-clicking a `.3d` or `.lox` file in the VSCode explorer opens the 3D viewer inside the `therion-th2-editor` extension; status bar shows station info on click.
 
 ---
 
@@ -178,7 +208,7 @@ After completing any meaningful unit of work, follow these steps in order:
 | 4 | Polished Renderer | Depth colors, UI, labels |
 | 5 | `.lox` Parser | Scrap rendering |
 | 6 | postMessage API | Embedding contract defined |
-| 7 | VSCode Extension | Open files in editor |
+| 7 | VSCode Extension Integration | `.3d`/`.lox` viewer in `therion-vscode-plugin` |
 | 8 | Nextcloud Plugin | Files app preview |
 
 ---
@@ -189,3 +219,4 @@ After completing any meaningful unit of work, follow these steps in order:
 - **Large surveys**: Test with a multi-passage system (e.g., 50k+ shots) early in Phase 3 to catch performance issues before the polish phase.
 - **Nextcloud version compatibility**: The `OCA.Viewer` API changed between NC 25 and NC 28; pin the target version early.
 - **VSCode webview CSP**: The Content Security Policy on webviews may require adjustments to how Three.js loads shaders; test on Windows too.
+- **Build coordination**: cave-viewer is a `file:` dependency of `therion-vscode-plugin`. The `prepare` script builds it on `npm install`, and `prebuild` rebuilds it before packaging — but during active viewer development, run `npm run build` in `cave-viewer/` manually; npm won't re-trigger `prepare` on subsequent installs unless forced.

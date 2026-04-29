@@ -5,6 +5,7 @@ import { buildStations } from './renderer/stations.js';
 import { createCamera } from './controls/camera.js';
 import { createUI } from './controls/ui.js';
 import { parseSurvex3d } from './parsers/survex3d.js';
+import { defined } from 'three/src/nodes/TSL.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
@@ -104,7 +105,13 @@ function highlightStation(stationName) {
 }
 
 function emit(msg) {
-  window.parent.postMessage(msg, '*');
+  if (typeof acquireVsCodeApi === "function") {
+    acquireVsCodeApi().postMessage(msg, '*')
+  }else {
+    window.parent.postMessage(msg, '*');
+  }
+
+    
 }
 
 // Inbound postMessage API
@@ -117,6 +124,7 @@ window.addEventListener('message', (e) => {
     case 'highlight-station': highlightStation(msg.name); break;
   }
 });
+emit({ type: 'webview-ready' });
 
 // Dev: auto-load fixture only when running standalone (not embedded in an iframe)
 if (import.meta.env.DEV && window.self === window.top) {
