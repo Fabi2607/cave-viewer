@@ -5,7 +5,7 @@ export function buildStations(stations, entranceY) {
   const entPos = [], entData = [];
 
   for (const [name, st] of stations) {
-    const isEntrance = (st.flags & 0x01) !== 0;
+    const isEntrance = (st.flags & 0x04) !== 0;
     const depth = Math.max(0, entranceY - st.y);
     const record = { name, depth };
     if (isEntrance) {

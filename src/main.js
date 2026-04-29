@@ -18,7 +18,7 @@ async function loadFile(url) {
   // Find the elevation of the highest entrance station (→ depth reference)
   let entranceY = -Infinity;
   for (const [, st] of caveData.stations) {
-    if (st.flags & 0x01) entranceY = Math.max(entranceY, st.y);
+    if (st.flags & 0x04) entranceY = Math.max(entranceY, st.y);
   }
   if (entranceY === -Infinity) {
     for (const [, st] of caveData.stations) entranceY = Math.max(entranceY, st.y);
