@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Cave Viewer — postMessage Demo</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; display: flex; font: 13px/1.5 monospace; background: #111; color: #ccc; }
+
+    #panel {
+      width: 280px; min-width: 280px; padding: 16px; background: #1a1a1a;
+      border-right: 1px solid #333; display: flex; flex-direction: column; gap: 16px;
+      overflow-y: auto;
+    }
+    #panel h1 { font-size: 13px; color: #fff; }
+    section { display: flex; flex-direction: column; gap: 6px; }
+    section b { color: #aaa; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+
+    button {
+      background: #2a2a2a; border: 1px solid #444; color: #ccc; padding: 5px 10px;
+      cursor: pointer; border-radius: 3px; font: inherit;
+    }
+    button:hover { background: #333; }
+    input[type=text] {
+      background: #222; border: 1px solid #444; color: #ccc; padding: 5px 8px;
+      border-radius: 3px; font: inherit; width: 100%;
+    }
+    .row { display: flex; gap: 6px; }
+    .row input[type=text] { flex: 1; }
+
+    #log {
+      max-height: 240px; overflow-y: auto; background: #111;
+      border: 1px solid #333; border-radius: 3px; padding: 6px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .log-entry {
+      font-size: 11px; padding: 2px 4px; border-radius: 2px; word-break: break-all;
+    }
+    .log-in  { color: #4af; border-left: 2px solid #4af; }
+    .log-out { color: #8f8; border-left: 2px solid #4c4; }
+
+    iframe {
+      flex: 1; border: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>postMessage Demo</h1>
+
+    <section>
+      <b>Load file</b>
+      <input type="file" id="file-picker" accept=".3d" style="color:#ccc">
+      <button id="load-fixture">Load fixture (dev server)</button>
+    </section>
+
+    <section>
+      <b>Set view</b>
+      <div class="row">
+        <button data-view="plan">Plan</button>
+        <button data-view="elevation">Elevation</button>
+        <button data-view="reset">Reset</button>
+      </div>
+    </section>
+
+    <section>
+      <b>Highlight station</b>
+      <div class="row">
+        <input type="text" id="station-name" placeholder="station name (e.g. riesending.0)">
+        <button id="highlight-btn">Go</button>
+      </div>
+    </section>
+
+    <section>
+      <b>Event log</b>
+      <div id="log"></div>
+    </section>
+  </div>
+
+  <iframe id="viewer" src="/"></iframe>
+
+  <script>
+    const viewer = document.getElementById('viewer');
+    const logEl  = document.getElementById('log');
+
+    function send(msg) {
+      viewer.contentWindow.postMessage(msg, '*');
+      addLog(msg, 'out');
+    }
+
+    function addLog(msg, dir) {
+      const el = document.createElement('div');
+      el.className = 'log-entry log-' + dir;
+      const { type, ...rest } = msg;
+      const preview = Object.keys(rest).length
+        ? `${type} ${JSON.stringify(rest).slice(0, 80)}`
+        : type;
+      el.textContent = (dir === 'out' ? '→ ' : '← ') + preview;
+      logEl.prepend(el);
+    }
+
+    // Receive messages from viewer
+    window.addEventListener('message', (e) => {
+      if (e.source !== viewer.contentWindow) return;
+      addLog(e.data, 'in');
+    });
+
+    // Load local file
+    document.getElementById('file-picker').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const data = await file.arrayBuffer();
+      send({ type: 'load-file', name: file.name, data });
+    });
+
+    // Load fixture from dev server
+    document.getElementById('load-fixture').addEventListener('click', async () => {
+      try {
+        const resp = await fetch('/fixtures/Riesending.3d');
+        if (!resp.ok) throw new Error(resp.statusText);
+        const data = await resp.arrayBuffer();
+        send({ type: 'load-file', name: 'Riesending.3d', data });
+      } catch (err) {
+        addLog({ type: 'fetch-error', message: err.message }, 'in');
+      }
+    });
+
+    // View buttons
+    for (const btn of document.querySelectorAll('[data-view]')) {
+      btn.addEventListener('click', () => send({ type: 'set-view', view: btn.dataset.view }));
+    }
+
+    // Highlight station
+    document.getElementById('highlight-btn').addEventListener('click', () => {
+      const name = document.getElementById('station-name').value.trim();
+      if (name) send({ type: 'highlight-station', name });
+    });
+    document.getElementById('station-name').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('highlight-btn').click();
+    });
+  </script>
+</body>
+</html>

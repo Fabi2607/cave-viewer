@@ -81,9 +81,18 @@ export function createCamera(renderer, scene) {
     }
   });
 
+  function setView(name) {
+    if (!boundingBox) return;
+    switch (name) {
+      case 'plan':      camera.up.set(0, 0, -1); setPlanView(boundingBox); break;
+      case 'elevation': camera.up.set(0, 1, 0); setElevationView(boundingBox); break;
+      case 'reset':     camera.up.set(0, 1, 0); fitToBox(boundingBox); break;
+    }
+  }
+
   function update() {
     controls.update();
   }
 
-  return { camera, controls, setBoundingBox, update };
+  return { camera, controls, setBoundingBox, update, setView };
 }

@@ -8,40 +8,123 @@ import { parseSurvex3d } from './parsers/survex3d.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
-const { camera, controls, update: updateControls, setBoundingBox } = createCamera(renderer, scene);
+const { camera, controls, update: updateControls, setBoundingBox, setView } = createCamera(renderer, scene);
 
-async function loadFile(url) {
-  const resp = await fetch(url);
-  const buffer = await resp.arrayBuffer();
-  const caveData = parseSurvex3d(buffer);
+let stationsRef = null;
+const ui = createUI({ camera, controls, renderer, getStations: () => stationsRef, onStationClick });
 
-  // Find the elevation of the highest entrance station (→ depth reference)
-  let entranceY = -Infinity;
-  for (const [, st] of caveData.stations) {
-    if (st.flags & 0x04) entranceY = Math.max(entranceY, st.y);
+let currentCenterline = null;
+let currentStations = null;
+let highlightMarker = null;
+
+function clearScene() {
+  if (currentCenterline) {
+    scene.remove(currentCenterline);
+    currentCenterline.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    currentCenterline = null;
   }
-  if (entranceY === -Infinity) {
-    for (const [, st] of caveData.stations) entranceY = Math.max(entranceY, st.y);
+  if (currentStations) {
+    scene.remove(currentStations);
+    currentStations.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    currentStations = null;
   }
+  if (highlightMarker) {
+    scene.remove(highlightMarker);
+    highlightMarker.geometry.dispose();
+    highlightMarker = null;
+  }
+  stationsRef = null;
+}
 
-  const centerline = buildCenterline(caveData.legs, entranceY);
-  const stations   = buildStations(caveData.stations, entranceY);
-  scene.add(centerline);
-  scene.add(stations);
+function computeEntranceY(stations) {
+  let y = -Infinity;
+  for (const [, st] of stations) if (st.flags & 0x04) y = Math.max(y, st.y);
+  if (y === -Infinity) for (const [, st] of stations) y = Math.max(y, st.y);
+  return y;
+}
 
-  const box = new THREE.Box3().setFromObject(centerline);
-  setBoundingBox(box);
+function loadData(name, buffer) {
+  try {
+    clearScene();
 
-  createUI({ camera, controls, renderer, centerline, stations });
+    const caveData = parseSurvex3d(buffer);
+    const eY = computeEntranceY(caveData.stations);
 
-  const info = document.getElementById('info');
-  if (info) {
-    const surveyLegs = caveData.legs.filter(l => !(l.flags & 0x05)).length;
-    info.textContent = `${caveData.metadata.title} — ${caveData.stations.size} stations, ${surveyLegs} legs`;
+    currentCenterline = buildCenterline(caveData.legs, eY);
+    currentStations   = buildStations(caveData.stations, eY);
+    stationsRef = currentStations;
+
+    scene.add(currentCenterline);
+    scene.add(currentStations);
+
+    const box = new THREE.Box3().setFromObject(currentCenterline);
+    setBoundingBox(box);
+    ui.update(currentCenterline, currentStations);
+
+    const info = document.getElementById('info');
+    if (info) {
+      const surveyLegs = caveData.legs.filter(l => !(l.flags & 0x05)).length;
+      info.textContent = `${caveData.metadata.title} — ${caveData.stations.size} stations, ${surveyLegs} legs`;
+    }
+
+    emit({ type: 'ready' });
+  } catch (err) {
+    emit({ type: 'load-error', message: err.message });
   }
 }
 
-loadFile('/fixtures/Riesending.3d').catch(console.error);
+function onStationClick({ name, x, y, z, depth }) {
+  emit({ type: 'station-clicked', name, x, y, z, depth });
+}
+
+function highlightStation(stationName) {
+  if (highlightMarker) {
+    scene.remove(highlightMarker);
+    highlightMarker.geometry.dispose();
+    highlightMarker = null;
+  }
+  if (!stationsRef) return;
+
+  const pointsObjs = [];
+  stationsRef.traverse(obj => { if (obj.isPoints && obj.userData.stations) pointsObjs.push(obj); });
+
+  for (const pts of pointsObjs) {
+    const idx = pts.userData.stations.findIndex(s => s.name === stationName);
+    if (idx === -1) continue;
+    const pos = pts.geometry.attributes.position;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(
+      [pos.getX(idx), pos.getY(idx), pos.getZ(idx)], 3
+    ));
+    highlightMarker = new THREE.Points(geo,
+      new THREE.PointsMaterial({ color: 0xffff00, size: 12, sizeAttenuation: false }));
+    scene.add(highlightMarker);
+    return;
+  }
+}
+
+function emit(msg) {
+  window.parent.postMessage(msg, '*');
+}
+
+// Inbound postMessage API
+window.addEventListener('message', (e) => {
+  const msg = e.data;
+  if (!msg || typeof msg.type !== 'string') return;
+  switch (msg.type) {
+    case 'load-file':         loadData(msg.name, msg.data); break;
+    case 'set-view':          setView(msg.view); break;
+    case 'highlight-station': highlightStation(msg.name); break;
+  }
+});
+
+// Dev: auto-load fixture only when running standalone (not embedded in an iframe)
+if (import.meta.env.DEV && window.self === window.top) {
+  fetch('/fixtures/Riesending.3d')
+    .then(r => r.arrayBuffer())
+    .then(buf => loadData('Riesending.3d', buf))
+    .catch(console.error);
+}
 
 function animate() {
   requestAnimationFrame(animate);

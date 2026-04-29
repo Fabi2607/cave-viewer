@@ -113,7 +113,7 @@ After completing any meaningful unit of work, follow these steps in order:
 
 **Goal:** Expose a clean host↔viewer communication API so both integrations use identical code.
 
-- [ ] Define message types in `src/main.js` (inbound and outbound):
+- [x] Define message types in `src/main.js` (inbound and outbound):
   ```
   load-file    { name, data: ArrayBuffer }
   set-view     'plan' | 'elevation' | 'reset'
@@ -123,10 +123,10 @@ After completing any meaningful unit of work, follow these steps in order:
   station-clicked  { name, x, y, z, depth }
   load-error   { message }
   ```
-- [ ] `window.addEventListener('message', ...)` dispatcher routes to parser + renderer
-- [ ] On station click (raycasting), emit `station-clicked` to parent frame
-- [ ] On load complete, emit `ready`; on parse error, emit `load-error`
-- [ ] Write a standalone `test/postmessage-demo.html` that exercises the full API in a browser
+- [x] `window.addEventListener('message', ...)` dispatcher routes to parser + renderer
+- [x] On station click (raycasting), emit `station-clicked` to parent frame
+- [x] On load complete, emit `ready`; on parse error, emit `load-error`
+- [x] Write a standalone demo page that exercises the full API in a browser (`public/demo.html`, served at `/demo.html`)
 
 **Exit criteria:** Demo page can load a file and switch views purely via postMessage; no global state leaks.
 

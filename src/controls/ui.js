@@ -1,22 +1,28 @@
 import * as THREE from 'three';
 
-export function createUI({ camera, controls, renderer, centerline, stations }) {
-  createLayerToggles(centerline, stations);
-  createScaleBar(camera, controls);
-  createTooltip(camera, controls, renderer, stations);
-}
-
-function createLayerToggles(centerline, stations) {
+export function createUI({ camera, controls, renderer, getStations, onStationClick }) {
   const toolbar = document.createElement('div');
   toolbar.id = 'toolbar';
+  document.body.appendChild(toolbar);
 
+  createScaleBar(camera, controls);
+  createTooltip(camera, controls, renderer, getStations, onStationClick);
+
+  return {
+    update(centerline, stations) {
+      updateLayerToggles(toolbar, centerline, stations);
+    }
+  };
+}
+
+function updateLayerToggles(toolbar, centerline, stations) {
+  toolbar.innerHTML = '';
   const defs = [
-    { label: 'Survey',   obj: centerline.getObjectByName('survey') },
-    { label: 'Splays',   obj: centerline.getObjectByName('splays') },
-    { label: 'Surface',  obj: centerline.getObjectByName('surface') },
+    { label: 'Survey',   obj: centerline?.getObjectByName('survey') },
+    { label: 'Splays',   obj: centerline?.getObjectByName('splays') },
+    { label: 'Surface',  obj: centerline?.getObjectByName('surface') },
     { label: 'Stations', obj: stations },
   ];
-
   for (const { label, obj } of defs) {
     if (!obj) continue;
     const row = document.createElement('label');
@@ -24,11 +30,9 @@ function createLayerToggles(centerline, stations) {
     cb.type = 'checkbox';
     cb.checked = true;
     cb.addEventListener('change', () => { obj.visible = cb.checked; });
-    row.append(cb, ' ', label);
+    row.append(cb, ' ', label);
     toolbar.appendChild(row);
   }
-
-  document.body.appendChild(toolbar);
 }
 
 function createScaleBar(camera, controls) {
@@ -61,32 +65,36 @@ function createScaleBar(camera, controls) {
   update();
 }
 
-function createTooltip(camera, controls, renderer, stationsGroup) {
+function createTooltip(camera, controls, renderer, getStations, onStationClick) {
   const el = document.createElement('div');
   el.id = 'tooltip';
   document.body.appendChild(el);
 
   const raycaster = new THREE.Raycaster();
-  const mouse = new THREE.Vector2();
+  const pointer = new THREE.Vector2();
 
-  const pointsObjs = [];
-  stationsGroup.traverse(obj => {
-    if (obj.isPoints && obj.userData.stations) pointsObjs.push(obj);
-  });
+  function getPointsObjs() {
+    const group = getStations();
+    if (!group) return [];
+    const objs = [];
+    group.traverse(obj => { if (obj.isPoints && obj.userData.stations) objs.push(obj); });
+    return objs;
+  }
 
-  renderer.domElement.addEventListener('mousemove', (e) => {
+  function hitTest(e) {
     const rect = renderer.domElement.getBoundingClientRect();
-    mouse.x =  ((e.clientX - rect.left) / rect.width)  * 2 - 1;
-    mouse.y = -((e.clientY - rect.top)  / rect.height) * 2 + 1;
-
+    pointer.x =  ((e.clientX - rect.left) / rect.width)  * 2 - 1;
+    pointer.y = -((e.clientY - rect.top)  / rect.height) * 2 + 1;
     const dist = camera.position.distanceTo(controls.target);
     const fovRad = camera.fov * (Math.PI / 180);
     const unitsPerPx = (2 * dist * Math.tan(fovRad / 2)) / window.innerHeight;
     raycaster.params.Points = { threshold: unitsPerPx * 6 };
+    raycaster.setFromCamera(pointer, camera);
+    return raycaster.intersectObjects(getPointsObjs(), false);
+  }
 
-    raycaster.setFromCamera(mouse, camera);
-    const hits = raycaster.intersectObjects(pointsObjs, false);
-
+  renderer.domElement.addEventListener('mousemove', (e) => {
+    const hits = hitTest(e);
     if (hits.length) {
       const { name, depth } = hits[0].object.userData.stations[hits[0].index];
       el.textContent = `${name}  −${depth.toFixed(0)} m`;
@@ -99,4 +107,11 @@ function createTooltip(camera, controls, renderer, stationsGroup) {
   });
 
   renderer.domElement.addEventListener('mouseleave', () => { el.style.display = 'none'; });
+
+  renderer.domElement.addEventListener('click', (e) => {
+    const hits = hitTest(e);
+    if (hits.length && onStationClick) {
+      onStationClick(hits[0].object.userData.stations[hits[0].index]);
+    }
+  });
 }

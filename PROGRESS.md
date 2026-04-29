@@ -90,3 +90,28 @@ Implemented depth colorization, layer toggles, scale bar, and station hover labe
 **`main.js`**: computes `entranceY`; passes to both builders; calls `createUI` after `setBoundingBox` so scale bar initialises with the correct camera distance.
 
 Build: 544 kB; all 14 parser tests pass.
+
+## 2026-04-29 — Phase 6: postMessage API
+
+Implemented the full host↔viewer communication contract (skipping Phase 5 to get a usable prototype faster).
+
+**Inbound messages** (host → viewer):
+- `load-file { name, data: ArrayBuffer }` — parses + renders a `.3d` file; replaces any currently loaded survey
+- `set-view 'plan' | 'elevation' | 'reset'` — camera shortcuts exposed programmatically
+- `highlight-station name` — places a 12 px yellow dot at the named station
+
+**Outbound messages** (viewer → host):
+- `ready` — emitted after a file loads successfully
+- `load-error { message }` — emitted on parse failure
+- `station-clicked { name, x, y, z, depth }` — emitted when the user clicks on a station
+
+**Key implementation decisions:**
+- `ui.js` refactored from a one-shot call to `createUI()` returning `{ update(centerline, stations) }`. Tooltip and scale bar use a `getStations()` closure so they always reference the current objects without being re-created on reload. Only layer toggles are rebuilt (via `toolbar.innerHTML = ''`) since they hold hard references to Three.js objects.
+- `stations.js` now stores `{ name, depth, x, y, z }` per station in `userData.stations` so click handler can include world coords in the outbound message without a second lookup.
+- `camera.js` gained `setView(name)` that operates on the stored bounding box — same logic as the keyboard handler but callable from code.
+- Dev auto-load (Riesending.3d) is gated on `import.meta.env.DEV && window.self === window.top` so the iframe in the demo page waits for `load-file` instead of auto-loading.
+- `clearScene()` disposes geometry and removes objects from the scene on each reload to avoid leaks on repeated loads.
+
+**Demo page** (`public/demo.html`): served by both Vite dev server (`/demo.html`) and `npm run preview`. Has a file picker, fixture quick-load, view buttons, station highlight input, and a colour-coded event log (→ sent / ← received).
+
+Build: 545 kB; all 14 parser tests pass.
