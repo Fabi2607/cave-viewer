@@ -36,14 +36,14 @@ After completing any meaningful unit of work, follow these steps in order:
 
 **Goal:** Parse real `.3d` files entirely in JavaScript with no native dependencies.
 
-- [ ] Study the Survex `.3d` format spec (v7 and v8)
-- [ ] Implement `src/parsers/survex3d.js`:
-  - [ ] Header parsing: magic, version, metadata string, coordinate system
-  - [ ] Item parsing loop: stations (ITEM_LABEL + coords), legs (ITEM_LINE), error items
-  - [ ] Flag handling: surface, duplicate, splay legs; entrance/fixed/exported station flags
-  - [ ] Coordinate transform: flip from Survex left-handed (Z-up) to Three.js right-handed (Y-up)
-  - [ ] Return a normalized `CaveData` object: `{ stations: Map, legs: [], metadata }`
-- [ ] Write vitest unit tests against 2–3 real `.3d` sample files (checked into `test/fixtures/`)
+- [x] Study the Survex `.3d` format spec (v7 and v8)
+- [x] Implement `src/parsers/survex3d.js`:
+  - [x] Header parsing: magic, version, metadata string, coordinate system
+  - [x] Item parsing loop: stations (ITEM_LABEL + coords), legs (ITEM_LINE), error items
+  - [x] Flag handling: surface, duplicate, splay legs; entrance/fixed/exported station flags
+  - [x] Coordinate transform: flip from Survex left-handed (Z-up) to Three.js right-handed (Y-up)
+  - [x] Return a normalized `CaveData` object: `{ stations: Map, legs: [], metadata }`
+- [x] Write vitest unit tests against 2 real `.3d` sample files (checked into `test/fixtures/`)
 - [ ] Confirm station counts and total length match Survex's own output
 
 **Exit criteria:** Parser returns correct station/leg data for all fixture files; tests pass.
