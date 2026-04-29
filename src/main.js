@@ -128,9 +128,9 @@ emit({ type: 'webview-ready' });
 
 // Dev: auto-load fixture only when running standalone (not embedded in an iframe)
 if (import.meta.env.DEV && window.self === window.top) {
-  fetch('/fixtures/Riesending.3d')
+  fetch('/fixtures/Maulwurfstunnel_Seitengang.3d')
     .then(r => r.arrayBuffer())
-    .then(buf => loadData('Riesending.3d', buf))
+    .then(buf => loadData('Maulwurfstunnel_Seitengang.3d', buf))
     .catch(console.error);
 }
 
