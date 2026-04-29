@@ -1,0 +1,180 @@
+# Cave Viewer — Implementation Plan
+
+A self-contained web-based 3D viewer for Survex `.3d` and Therion `.lox` cave survey files, embeddable via iframe in VSCode and Nextcloud.
+
+See [IDEA.md](./IDEA.md) for the full architecture rationale and design decisions.
+
+---
+
+## Phase 1 — Project Scaffold
+
+**Goal:** Get a working Vite + Three.js dev environment with the folder structure in place.
+
+- [ ] `npm init` and install `three`, `vite`, `vitest`
+- [ ] Create `index.html` shell with a full-screen canvas
+- [ ] Set up `vite.config.js` to produce a single self-contained bundle (no code-splitting, inline assets)
+- [ ] Wire up `src/main.js` as entrypoint; confirm Three.js renders a spinning cube (smoke test)
+- [ ] Add `.gitignore` (node_modules, dist)
+- [ ] Add `README.md` with build/dev instructions
+
+**Exit criteria:** `npm run dev` shows a Three.js scene; `npm run build` produces a `dist/` bundle.
+
+---
+
+## Phase 2 — Survex `.3d` Parser
+
+**Goal:** Parse real `.3d` files entirely in JavaScript with no native dependencies.
+
+- [ ] Study the Survex `.3d` format spec (v7 and v8)
+- [ ] Implement `src/parsers/survex3d.js`:
+  - [ ] Header parsing: magic, version, metadata string, coordinate system
+  - [ ] Item parsing loop: stations (ITEM_LABEL + coords), legs (ITEM_LINE), error items
+  - [ ] Flag handling: surface, duplicate, splay legs; entrance/fixed/exported station flags
+  - [ ] Coordinate transform: flip from Survex left-handed (Z-up) to Three.js right-handed (Y-up)
+  - [ ] Return a normalized `CaveData` object: `{ stations: Map, legs: [], metadata }`
+- [ ] Write vitest unit tests against 2–3 real `.3d` sample files (checked into `test/fixtures/`)
+- [ ] Confirm station counts and total length match Survex's own output
+
+**Exit criteria:** Parser returns correct station/leg data for all fixture files; tests pass.
+
+---
+
+## Phase 3 — Basic Renderer (Centerline Only)
+
+**Goal:** Display a parsed cave centerline in 3D with working camera controls.
+
+- [ ] `src/renderer/scene.js`: create renderer, scene, lights; resize handler
+- [ ] `src/renderer/centerline.js`:
+  - [ ] Build `THREE.BufferGeometry` from leg endpoint pairs
+  - [ ] Render as `THREE.LineSegments`; splays get a separate material (thinner, 40% opacity)
+- [ ] `src/renderer/stations.js`:
+  - [ ] Render as `THREE.Points` or small instanced spheres
+  - [ ] Entrance station highlighted with a distinct color
+- [ ] `src/controls/camera.js`:
+  - [ ] `OrbitControls` as base
+  - [ ] Auto-fit camera to bounding box on load
+  - [ ] Keyboard shortcuts: `P` → plan view (top-down), `E` → elevation view, `R` → reset
+- [ ] Load a fixture `.3d` file at startup for development
+
+**Exit criteria:** Can orbit, zoom, and pan around a real cave survey; plan/elevation shortcuts work.
+
+---
+
+## Phase 4 — Polish Renderer
+
+**Goal:** Make the viewer visually useful for cavers.
+
+- [ ] **Depth colorization** (`src/renderer/centerline.js`):
+  - [ ] Identify entrance station from `.3d` flags
+  - [ ] Compute depth per station (Z relative to entrance)
+  - [ ] Apply vertex colors to `BufferGeometry` using a warm→cold gradient (red at entrance, blue at deepest)
+- [ ] **Layer toggles** (`src/controls/ui.js`):
+  - [ ] Toolbar with checkboxes: centerline, splays, stations, surface legs
+  - [ ] Toggle visibility of corresponding Three.js objects
+- [ ] **Scale bar**: calculate pixel-per-metre ratio from camera FOV and distance; draw a 2D overlay
+- [ ] **Station labels**: on hover, show station name + depth in a tooltip (raycasting against a Points object)
+- [ ] **Minimap** (optional but recommended): small orthographic top-down view in a corner overlay
+
+**Exit criteria:** A seasoned caver can read the depth structure and navigate the survey.
+
+---
+
+## Phase 5 — Therion `.lox` Parser
+
+**Goal:** Parse Therion's binary `.lox` format and render scrap geometry.
+
+- [ ] Study the `.lox` format by reading the Therion/Loch source (canonical reference)
+- [ ] Implement `src/parsers/therionlox.js`:
+  - [ ] Parse file header and section table
+  - [ ] Centerline section: stations and legs (same `CaveData` schema as `.3d`)
+  - [ ] Scrap section: 2D polygon outlines per scrap, with associated survey shot
+  - [ ] Surface mesh section (if present)
+- [ ] `src/renderer/scraps.js`:
+  - [ ] Extrude or display scrap polygons as `THREE.Mesh` with a semi-transparent `MeshBasicMaterial`
+  - [ ] Toggle scraps on/off via the layer UI
+- [ ] Write vitest tests against `.lox` fixture files
+
+**Exit criteria:** `.lox` files render with both centerline and scrap outlines; parser tests pass.
+
+---
+
+## Phase 6 — postMessage API
+
+**Goal:** Expose a clean host↔viewer communication API so both integrations use identical code.
+
+- [ ] Define message types in `src/main.js` (inbound and outbound):
+  ```
+  load-file    { name, data: ArrayBuffer }
+  set-view     'plan' | 'elevation' | 'reset'
+  highlight-station  stationName
+
+  ready
+  station-clicked  { name, x, y, z, depth }
+  load-error   { message }
+  ```
+- [ ] `window.addEventListener('message', ...)` dispatcher routes to parser + renderer
+- [ ] On station click (raycasting), emit `station-clicked` to parent frame
+- [ ] On load complete, emit `ready`; on parse error, emit `load-error`
+- [ ] Write a standalone `test/postmessage-demo.html` that exercises the full API in a browser
+
+**Exit criteria:** Demo page can load a file and switch views purely via postMessage; no global state leaks.
+
+---
+
+## Phase 7 — VSCode Extension
+
+**Goal:** Open `.3d` and `.lox` files directly in VSCode using the viewer bundle.
+
+- [ ] Scaffold a VSCode extension with `yo code` or by hand in `vscode-extension/`
+- [ ] `package.json` contributions:
+  - `customEditors` for `*.3d` and `*.lox`
+  - Commands: *Open in Cave Viewer*, *Show Plan View*, *Show Elevation View*
+- [ ] `CaveViewerEditorProvider`:
+  - [ ] Create `WebviewPanel` with `localResourceRoots` pointing at `dist/`
+  - [ ] Load the `dist/index.html` bundle into the webview
+  - [ ] Read file via `vscode.workspace.fs.readFile` → postMessage `load-file`
+  - [ ] Handle `station-clicked` messages (e.g., show in status bar or output panel)
+- [ ] Test with `.vsix` package install in a dev Extension Host window
+
+**Exit criteria:** Double-clicking a `.3d` file in the VSCode explorer opens the 3D viewer.
+
+---
+
+## Phase 8 — Nextcloud Plugin
+
+**Goal:** Preview `.3d` and `.lox` files in the Nextcloud Files app.
+
+- [ ] Scaffold a Nextcloud app in `nextcloud-app/` following the Files Viewer pattern
+- [ ] Register MIME types in `info.xml`: `application/x-survex-3d`, `application/x-therion-lox`
+- [ ] Implement the viewer handler:
+  - [ ] Register with `OCA.Viewer.registerHandler`
+  - [ ] On open: create an iframe pointing at the bundled `index.html`
+  - [ ] Fetch the file URL provided by Nextcloud → postMessage `load-file` into the iframe
+- [ ] Copy `dist/` bundle into the app's static assets
+- [ ] Test against a local Nextcloud dev instance (Docker)
+
+**Exit criteria:** Clicking a `.3d` file in Nextcloud opens the 3D viewer in the Files preview panel.
+
+---
+
+## Milestones Summary
+
+| # | Milestone | Deliverable |
+|---|---|---|
+| 1 | Scaffold | Dev environment, folder structure |
+| 2 | `.3d` Parser | Tested parser + fixtures |
+| 3 | Basic Renderer | Centerline + orbit controls |
+| 4 | Polished Renderer | Depth colors, UI, labels |
+| 5 | `.lox` Parser | Scrap rendering |
+| 6 | postMessage API | Embedding contract defined |
+| 7 | VSCode Extension | Open files in editor |
+| 8 | Nextcloud Plugin | Files app preview |
+
+---
+
+## Open Questions / Risks
+
+- **`.lox` documentation gap**: The format is not publicly spec'd. Plan extra time for reverse-engineering from Therion/Loch source code (`loch/lib/`).
+- **Large surveys**: Test with a multi-passage system (e.g., 50k+ shots) early in Phase 3 to catch performance issues before the polish phase.
+- **Nextcloud version compatibility**: The `OCA.Viewer` API changed between NC 25 and NC 28; pin the target version early.
+- **VSCode webview CSP**: The Content Security Policy on webviews may require adjustments to how Three.js loads shaders; test on Windows too.
