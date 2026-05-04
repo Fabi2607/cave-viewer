@@ -51,8 +51,11 @@
 
     <section>
       <b>Load file</b>
-      <input type="file" id="file-picker" accept=".3d" style="color:#ccc">
-      <button id="load-fixture">Load fixture (dev server)</button>
+      <input type="file" id="file-picker" accept=".3d,.lox" style="color:#ccc">
+      <div class="row">
+        <button id="load-fixture-3d">Load .3d fixture</button>
+        <button id="load-fixture-lox">Load .lox fixture</button>
+      </div>
     </section>
 
     <section>
@@ -114,17 +117,19 @@
       send({ type: 'load-file', name: file.name, data });
     });
 
-    // Load fixture from dev server
-    document.getElementById('load-fixture').addEventListener('click', async () => {
+    // Load fixtures from dev server
+    async function loadFixture(name) {
       try {
-        const resp = await fetch('/fixtures/Riesending.3d');
+        const resp = await fetch(`/fixtures/${name}`);
         if (!resp.ok) throw new Error(resp.statusText);
         const data = await resp.arrayBuffer();
-        send({ type: 'load-file', name: 'Riesending.3d', data });
+        send({ type: 'load-file', name, data });
       } catch (err) {
         addLog({ type: 'fetch-error', message: err.message }, 'in');
       }
-    });
+    }
+    document.getElementById('load-fixture-3d').addEventListener('click', () => loadFixture('Maulwurfstunnel_Seitengang.3d'));
+    document.getElementById('load-fixture-lox').addEventListener('click', () => loadFixture('Maulwurfstunnel_Seitengang.lox'));
 
     // View buttons
     for (const btn of document.querySelectorAll('[data-view]')) {
