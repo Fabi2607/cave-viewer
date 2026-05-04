@@ -1,0 +1,204 @@
+// Therion .lox binary parser
+// Format reference: Therion/Loch source — loch/lxFile.h + lxFile.cxx
+//
+// Coordinate transform: Loch stores (East, North, Altitude) in metres.
+// Convert to Three.js right-handed Y-up:
+//   threeX =  c[0]  (East)
+//   threeY =  c[2]  (Altitude → Y-up)
+//   threeZ = -c[1]  (North → -Z)
+
+// Chunk type IDs
+const CHUNK_SURVEY     = 1;
+const CHUNK_STATION    = 2;
+const CHUNK_SHOT       = 3;
+const CHUNK_SCRAP      = 4;
+const CHUNK_SURFACE    = 5;
+const CHUNK_SURFACEBMP = 6;
+
+// Station flags (lxFile.h)
+const STN_SURFACE  = 0x01;
+const STN_ENTRANCE = 0x02;
+
+// Shot flags (lxFile.h)
+const SHOT_SURFACE     = 0x01;
+const SHOT_DUPLICATE   = 0x02;
+const SHOT_NOT_VISIBLE = 0x04;
+const SHOT_SPLAY       = 0x10;
+
+/**
+ * Parse a Therion .lox file.
+ * @param {ArrayBuffer} arrayBuffer
+ * @returns {{ stations: Map<string,{x,y,z,flags}>, legs: Array, scraps: Array, metadata: object }}
+ */
+export function parseLox(arrayBuffer) {
+  const buf = new DataView(arrayBuffer);
+  const bytes = new Uint8Array(arrayBuffer);
+  let pos = 0;
+  const len = bytes.length;
+
+  // Primitive readers (all little-endian)
+  function u32() { const v = buf.getUint32(pos, true); pos += 4; return v; }
+  function f64() { const v = buf.getFloat64(pos, true); pos += 8; return v; }
+  function dataPtr() { return { position: u32(), size: u32() }; }
+  function str(dataBytes, ptr) {
+    if (ptr.size <= 1) return '';
+    let end = ptr.position;
+    while (end < ptr.position + ptr.size && dataBytes[end] !== 0) end++;
+    return new TextDecoder().decode(dataBytes.subarray(ptr.position, end));
+  }
+
+  const surveys  = [];   // { id, name, title, parent }
+  const stations = [];   // { id, surveyId, namePtr, commentPtr, flags, c[3] }
+  const shots    = [];   // { from, to, fLRUD[4], tLRUD[4], flags, sectionType, surveyId, threshold }
+  const scraps   = [];   // { id, surveyId, numPoints, pointsPtr, num3Angles, anglesPtr, dataBytes }
+
+  // Parse all chunks
+  while (pos + 16 <= len) {
+    const type     = u32();
+    const recSize  = u32();   // total bytes for all records in this chunk
+    const recCount = u32();
+    const dataSize = u32();
+
+    const recStart  = pos;
+    const dataStart = recStart + recSize;
+    const chunkEnd  = dataStart + dataSize;
+
+    if (chunkEnd > len) break;
+
+    const dataBytes = bytes.subarray(dataStart, chunkEnd);
+
+    pos = recStart;
+
+    for (let i = 0; i < recCount; i++) {
+      switch (type) {
+        case CHUNK_SURVEY: {
+          const id       = u32();
+          const namePtr  = dataPtr();
+          const parent   = u32();
+          const titlePtr = dataPtr();
+          surveys.push({ id, name: str(dataBytes, namePtr), title: str(dataBytes, titlePtr), parent });
+          break;
+        }
+        case CHUNK_STATION: {
+          const id         = u32();
+          const surveyId   = u32();
+          const namePtr    = dataPtr();
+          const commentPtr = dataPtr();
+          const rawFlags   = u32();
+          const c0 = f64(), c1 = f64(), c2 = f64();
+          // Normalize flags to shared schema: entrance 0x02→0x04, surface 0x01→0x01
+          let flags = 0;
+          if (rawFlags & STN_SURFACE)  flags |= 0x01;
+          if (rawFlags & STN_ENTRANCE) flags |= 0x04;
+          stations.push({ id, surveyId, name: str(dataBytes, namePtr), flags,
+            x: c0, y: c2, z: -c1 });
+          break;
+        }
+        case CHUNK_SHOT: {
+          const from = u32(), to = u32();
+          const fL = f64(), fR = f64(), fU = f64(), fD = f64();
+          const tL = f64(), tR = f64(), tU = f64(), tD = f64();
+          const rawFlags   = u32();
+          const sectionType = u32();
+          const surveyId   = u32();
+          const threshold  = f64();
+          shots.push({ from, to, rawFlags, sectionType, surveyId });
+          break;
+        }
+        case CHUNK_SCRAP: {
+          const id         = u32();
+          const surveyId   = u32();
+          const numPoints  = u32();
+          const pointsPtr  = dataPtr();
+          const num3Angles = u32();
+          const anglesPtr  = dataPtr();
+          scraps.push({ id, surveyId, numPoints, pointsPtr, num3Angles, anglesPtr, dataBytes });
+          break;
+        }
+        default: {
+          // Skip unknown record types by advancing by the average record size
+          if (recCount > 0) pos += Math.floor(recSize / recCount);
+          break;
+        }
+      }
+    }
+
+    pos = chunkEnd;
+  }
+
+  // Build survey name map: id → full dotted name
+  const surveyName = new Map();
+  for (const s of surveys) {
+    surveyName.set(s.id, s.name);
+  }
+
+  // Build station map: full name → {x, y, z, flags}
+  const stationMap = new Map();
+  const stationById = new Map();
+  for (const st of stations) {
+    const sName = surveyName.get(st.surveyId) ?? '';
+    const fullName = sName ? `${sName}.${st.name}` : st.name;
+    stationMap.set(fullName, { x: st.x, y: st.y, z: st.z, flags: st.flags });
+    stationById.set(st.id, { x: st.x, y: st.y, z: st.z, name: fullName });
+  }
+
+  // Build legs from shots (skip NOT_VISIBLE which are internal LRUD arcs)
+  const legs = [];
+  for (const sh of shots) {
+    if (sh.rawFlags & SHOT_NOT_VISIBLE) continue;
+    const from = stationById.get(sh.from);
+    const to   = stationById.get(sh.to);
+    if (!from || !to) continue;
+
+    let flags = 0;
+    if (sh.rawFlags & SHOT_SURFACE)   flags |= 0x01;
+    if (sh.rawFlags & SHOT_DUPLICATE) flags |= 0x02;
+    if (sh.rawFlags & SHOT_SPLAY)     flags |= 0x04;
+
+    legs.push({
+      fromX: from.x, fromY: from.y, fromZ: from.z,
+      toX:   to.x,   toY:   to.y,   toZ:   to.z,
+      flags
+    });
+  }
+
+  // Build scrap geometry arrays (transform coordinates to Three.js space)
+  const scrapMeshes = [];
+  for (const sc of scraps) {
+    if (sc.numPoints < 3 || sc.num3Angles < 1) continue;
+
+    const pOffset = sc.pointsPtr.position;
+    const aOffset = sc.anglesPtr.position;
+    const db = sc.dataBytes;
+
+    const positions = new Float32Array(sc.numPoints * 3);
+    for (let i = 0; i < sc.numPoints; i++) {
+      const base = pOffset + i * 24;   // 3 × float64
+      const east = new DataView(db.buffer, db.byteOffset + base,     8).getFloat64(0, true);
+      const north= new DataView(db.buffer, db.byteOffset + base + 8, 8).getFloat64(0, true);
+      const alt  = new DataView(db.buffer, db.byteOffset + base + 16,8).getFloat64(0, true);
+      positions[i * 3]     = east;   // threeX
+      positions[i * 3 + 1] = alt;    // threeY
+      positions[i * 3 + 2] = -north; // threeZ
+    }
+
+    const indices = new Uint32Array(sc.num3Angles * 3);
+    for (let i = 0; i < sc.num3Angles; i++) {
+      const base = aOffset + i * 12;  // 3 × uint32
+      const dv = new DataView(db.buffer, db.byteOffset + base, 12);
+      indices[i * 3]     = dv.getUint32(0,  true);
+      indices[i * 3 + 1] = dv.getUint32(4,  true);
+      indices[i * 3 + 2] = dv.getUint32(8,  true);
+    }
+
+    scrapMeshes.push({ positions, indices });
+  }
+
+  // Pick title from the survey with the longest title string
+  let title = 'Cave Survey';
+  for (const s of surveys) {
+    if (s.title.length > title.length) title = s.title;
+  }
+
+  return { stations: stationMap, legs, scraps: scrapMeshes, metadata: { title } };
+}

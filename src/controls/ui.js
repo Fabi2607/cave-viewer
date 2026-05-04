@@ -9,19 +9,20 @@ export function createUI({ camera, controls, renderer, getStations, onStationCli
   createTooltip(camera, controls, renderer, getStations, onStationClick);
 
   return {
-    update(centerline, stations) {
-      updateLayerToggles(toolbar, centerline, stations);
+    update(centerline, stations, scraps) {
+      updateLayerToggles(toolbar, centerline, stations, scraps);
     }
   };
 }
 
-function updateLayerToggles(toolbar, centerline, stations) {
+function updateLayerToggles(toolbar, centerline, stations, scraps) {
   toolbar.innerHTML = '';
   const defs = [
     { label: 'Survey',   obj: centerline?.getObjectByName('survey') },
     { label: 'Splays',   obj: centerline?.getObjectByName('splays') },
     { label: 'Surface',  obj: centerline?.getObjectByName('surface') },
     { label: 'Stations', obj: stations },
+    { label: 'Scraps',   obj: scraps },
   ];
   for (const { label, obj } of defs) {
     if (!obj) continue;

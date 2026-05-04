@@ -5,7 +5,8 @@ import { buildStations } from './renderer/stations.js';
 import { createCamera } from './controls/camera.js';
 import { createUI } from './controls/ui.js';
 import { parseSurvex3d } from './parsers/survex3d.js';
-import { defined } from 'three/src/nodes/TSL.js';
+import { parseLox } from './parsers/therionlox.js';
+import { buildScraps } from './renderer/scraps.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
@@ -16,6 +17,7 @@ const ui = createUI({ camera, controls, renderer, getStations: () => stationsRef
 
 let currentCenterline = null;
 let currentStations = null;
+let currentScraps = null;
 let highlightMarker = null;
 
 function clearScene() {
@@ -28,6 +30,11 @@ function clearScene() {
     scene.remove(currentStations);
     currentStations.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     currentStations = null;
+  }
+  if (currentScraps) {
+    scene.remove(currentScraps);
+    currentScraps.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    currentScraps = null;
   }
   if (highlightMarker) {
     scene.remove(highlightMarker);
@@ -48,7 +55,8 @@ function loadData(name, buffer) {
   try {
     clearScene();
 
-    const caveData = parseSurvex3d(buffer);
+    const isLox = typeof name === 'string' && name.toLowerCase().endsWith('.lox');
+    const caveData = isLox ? parseLox(buffer) : parseSurvex3d(buffer);
     const eY = computeEntranceY(caveData.stations);
 
     currentCenterline = buildCenterline(caveData.legs, eY);
@@ -58,9 +66,14 @@ function loadData(name, buffer) {
     scene.add(currentCenterline);
     scene.add(currentStations);
 
+    if (caveData.scraps && caveData.scraps.length > 0) {
+      currentScraps = buildScraps(caveData.scraps);
+      scene.add(currentScraps);
+    }
+
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
-    ui.update(currentCenterline, currentStations);
+    ui.update(currentCenterline, currentStations, currentScraps);
 
     const info = document.getElementById('info');
     if (info) {
