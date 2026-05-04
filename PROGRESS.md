@@ -1,5 +1,15 @@
 # Progress Log
 
+## 2026-05-04 — Phase 8: Nextcloud Plugin — Viewer handler
+
+**`appinfo/routes.php`**: two routes — `GET /viewer` (serves the HTML page) and `GET /viewer/assets/{name}` (serves JS assets).
+
+**`lib/Controller/ViewerController.php`**:
+- `page()`: reads `dist/index.html`, rewrites Vite's absolute `src="/assets/..."` path to the NC app route URL via `IURLGenerator`, returns it as `text/html`. Returns a helpful 404 if `dist/` hasn't been copied yet.
+- `asset($name)`: validates the filename (no path traversal), serves `dist/assets/{name}` with a one-year immutable cache header.
+
+**`js/viewer.js`**: registers with `OCA.Viewer.registerHandler` for both MIME types. The Vue component (built with `window.Vue` globals — no build step needed) creates an iframe, kicks off the file fetch and the iframe load in parallel via `Promise.all`, then postMessages `load-file` with the ArrayBuffer once both are ready. Uses `window.location.origin` as the postMessage target to stay same-origin.
+
 ## 2026-05-04 — Phase 8: Nextcloud Plugin — MIME type registration
 
 Added `appinfo/mimetypemapping.json` to `nextcloud-cave-viewer`:

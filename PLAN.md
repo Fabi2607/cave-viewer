@@ -181,10 +181,10 @@ After completing any meaningful unit of work, follow these steps in order:
 
 - [x] Scaffold a Nextcloud app in `nextcloud-app/` following the Files Viewer pattern
 - [x] Register MIME types in `info.xml`: `application/x-survex-3d`, `application/x-therion-lox`
-- [ ] Implement the viewer handler:
-  - [ ] Register with `OCA.Viewer.registerHandler`
-  - [ ] On open: create an iframe pointing at the bundled `index.html`
-  - [ ] Fetch the file URL provided by Nextcloud → postMessage `load-file` into the iframe
+- [x] Implement the viewer handler:
+  - [x] Register with `OCA.Viewer.registerHandler`
+  - [x] On open: create an iframe pointing at the bundled `index.html`
+  - [x] Fetch the file URL provided by Nextcloud → postMessage `load-file` into the iframe
 - [ ] Copy `dist/` bundle into the app's static assets
 - [ ] Test against a local Nextcloud dev instance (Docker)
 
