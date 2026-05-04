@@ -185,7 +185,7 @@ After completing any meaningful unit of work, follow these steps in order:
   - [x] Register with `OCA.Viewer.registerHandler`
   - [x] On open: create an iframe pointing at the bundled `index.html`
   - [x] Fetch the file URL provided by Nextcloud → postMessage `load-file` into the iframe
-- [ ] Copy `dist/` bundle into the app's static assets
+- [x] Copy `dist/` bundle into the app's static assets
 - [ ] Test against a local Nextcloud dev instance (Docker)
 
 **Exit criteria:** Clicking a `.3d` file in Nextcloud opens the 3D viewer in the Files preview panel.

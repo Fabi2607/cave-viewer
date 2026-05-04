@@ -1,5 +1,13 @@
 # Progress Log
 
+## 2026-05-04 — Phase 8: Nextcloud Plugin — dist bundle wiring
+
+Added `package.json` to `nextcloud-cave-viewer` with cave-viewer as a git+ssh dependency (`git+ssh://forgejo@git.tsaro.io/Riesending/cave-viewer.git`). Running `npm install` clones cave-viewer, triggers its `prepare` script (`npm run build`), and the built `dist/` lands in `node_modules/cave-viewer/dist/` — same pattern as `therion-vscode-plugin`.
+
+Updated `ViewerController.php` to read from `node_modules/cave-viewer/dist/` (both `page()` and `asset()`).
+
+Added `.gitignore` for `node_modules/` and `dist/`.
+
 ## 2026-05-04 — Phase 8: Nextcloud Plugin — Viewer handler
 
 **`appinfo/routes.php`**: two routes — `GET /viewer` (serves the HTML page) and `GET /viewer/assets/{name}` (serves JS assets).
