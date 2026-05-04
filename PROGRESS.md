@@ -1,5 +1,15 @@
 # Progress Log
 
+## 2026-05-04 — Phase 8: Nextcloud Plugin — Scaffold
+
+Created the `nextcloud-app/` skeleton:
+
+- `appinfo/info.xml`: app manifest — id `caveviewer`, targets Nextcloud 28–30, AGPL-3.0-or-later.
+- `appinfo/bootstrap.php`: returns `Application::class` so Nextcloud picks up the bootstrap entry point.
+- `lib/AppInfo/Application.php`: `IBootstrap` implementation that listens for `LoadAdditionalScriptsEvent` and injects `js/viewer.js` only when the Files app loads — avoids adding the script globally on every page.
+
+No JS or MIME types yet; those come in the next steps.
+
 ## 2026-05-04 — Phase 5: Therion `.lox` Parser + Scrap Renderer
 
 Implemented `.lox` binary parser and scrap geometry renderer.
