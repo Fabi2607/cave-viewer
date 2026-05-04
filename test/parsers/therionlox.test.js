@@ -106,4 +106,9 @@ describe('Maulwurfstunnel_Seitengang.lox', () => {
       expect(name).toContain('.');
     }
   });
+
+  it('returns surfaces array (empty for this fixture which has no terrain grid)', () => {
+    expect(Array.isArray(result.surfaces)).toBe(true);
+    expect(result.surfaces.length).toBe(0);
+  });
 });

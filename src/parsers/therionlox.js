@@ -6,6 +6,13 @@
 //   threeX =  c[0]  (East)
 //   threeY =  c[2]  (Altitude → Y-up)
 //   threeZ = -c[1]  (North → -Z)
+//
+// CHUNK_SURFACE record layout (68 bytes, verified against Riesending.lox):
+//   surveyId(4) + nx(4) + ny(4) + altDataPtr(8)
+//   + originX(8) + originY(8)           ← East/North of grid origin
+//   + xStepX(8) + xStepY(8)             ← East/North per column step
+//   + yStepX(8) + yStepY(8)             ← East/North per row step
+// Data section: nx×ny float64 altitudes, row-major; 0.0 = no-data sentinel
 
 // Chunk type IDs
 const CHUNK_SURVEY     = 1;
@@ -28,7 +35,7 @@ const SHOT_SPLAY       = 0x10;
 /**
  * Parse a Therion .lox file.
  * @param {ArrayBuffer} arrayBuffer
- * @returns {{ stations: Map<string,{x,y,z,flags}>, legs: Array, scraps: Array, metadata: object }}
+ * @returns {{ stations: Map<string,{x,y,z,flags}>, legs: Array, scraps: Array, surfaces: Array, metadata: object }}
  */
 export function parseLox(arrayBuffer) {
   const buf = new DataView(arrayBuffer);
@@ -51,6 +58,7 @@ export function parseLox(arrayBuffer) {
   const stations = [];   // { id, surveyId, namePtr, commentPtr, flags, c[3] }
   const shots    = [];   // { from, to, fLRUD[4], tLRUD[4], flags, sectionType, surveyId, threshold }
   const scraps   = [];   // { id, surveyId, numPoints, pointsPtr, num3Angles, anglesPtr, dataBytes }
+  const surfaces = [];   // { surveyId, nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes }
 
   // Parse all chunks
   while (pos + 16 <= len) {
@@ -113,6 +121,20 @@ export function parseLox(arrayBuffer) {
           const num3Angles = u32();
           const anglesPtr  = dataPtr();
           scraps.push({ id, surveyId, numPoints, pointsPtr, num3Angles, anglesPtr, dataBytes });
+          break;
+        }
+        case CHUNK_SURFACE: {
+          const surveyId = u32();
+          const nx       = u32();
+          const ny       = u32();
+          const altPtr   = dataPtr();
+          const originX  = f64();
+          const originY  = f64();
+          const xStepX   = f64();
+          const xStepY   = f64();
+          const yStepX   = f64();
+          const yStepY   = f64();
+          surfaces.push({ surveyId, nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes });
           break;
         }
         default: {
@@ -194,11 +216,60 @@ export function parseLox(arrayBuffer) {
     scrapMeshes.push({ positions, indices });
   }
 
+  // Build surface terrain meshes from grid data
+  const surfaceMeshes = [];
+  for (const sf of surfaces) {
+    const { nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes: db } = sf;
+    if (nx < 2 || ny < 2) continue;
+
+    // Downsample large grids to ≤ 500 columns/rows for manageable geometry
+    const step = Math.max(1, Math.ceil(Math.max(nx, ny) / 500));
+    const snx  = Math.floor((nx - 1) / step) + 1;
+    const sny  = Math.floor((ny - 1) / step) + 1;
+
+    const dbDV   = new DataView(db.buffer, db.byteOffset);
+    const readAlt = (r, c) => dbDV.getFloat64(altPtr.position + (r * nx + c) * 8, true);
+
+    const positions   = new Float32Array(snx * sny * 3);
+    const sampledAlts = new Float32Array(snx * sny);
+
+    for (let row = 0; row < sny; row++) {
+      const srcRow = Math.min(row * step, ny - 1);
+      for (let col = 0; col < snx; col++) {
+        const srcCol = Math.min(col * step, nx - 1);
+        const alt    = readAlt(srcRow, srcCol);
+        const east   = originX + srcCol * xStepX + srcRow * yStepX;
+        const north  = originY + srcCol * xStepY + srcRow * yStepY;
+        const idx    = row * snx + col;
+        sampledAlts[idx]         = alt;
+        positions[idx * 3]       = east;
+        positions[idx * 3 + 1]   = alt;
+        positions[idx * 3 + 2]   = -north;
+      }
+    }
+
+    // Build quads; skip cells where any corner has the no-data sentinel (alt === 0)
+    const tempIdx = [];
+    for (let row = 0; row < sny - 1; row++) {
+      for (let col = 0; col < snx - 1; col++) {
+        const tl = row * snx + col;
+        const tr = row * snx + col + 1;
+        const bl = (row + 1) * snx + col;
+        const br = (row + 1) * snx + col + 1;
+        if (sampledAlts[tl] > 0 && sampledAlts[tr] > 0 && sampledAlts[bl] > 0) tempIdx.push(tl, tr, bl);
+        if (sampledAlts[tr] > 0 && sampledAlts[br] > 0 && sampledAlts[bl] > 0) tempIdx.push(tr, br, bl);
+      }
+    }
+
+    if (tempIdx.length === 0) continue;
+    surfaceMeshes.push({ positions, indices: new Uint32Array(tempIdx) });
+  }
+
   // Pick title from the survey with the longest title string
   let title = 'Cave Survey';
   for (const s of surveys) {
     if (s.title.length > title.length) title = s.title;
   }
 
-  return { stations: stationMap, legs, scraps: scrapMeshes, metadata: { title } };
+  return { stations: stationMap, legs, scraps: scrapMeshes, surfaces: surfaceMeshes, metadata: { title } };
 }

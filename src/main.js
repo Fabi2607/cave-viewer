@@ -7,6 +7,7 @@ import { createUI } from './controls/ui.js';
 import { parseSurvex3d } from './parsers/survex3d.js';
 import { parseLox } from './parsers/therionlox.js';
 import { buildScraps } from './renderer/scraps.js';
+import { buildSurfaces } from './renderer/surfaces.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
@@ -18,6 +19,7 @@ const ui = createUI({ camera, controls, renderer, getStations: () => stationsRef
 let currentCenterline = null;
 let currentStations = null;
 let currentScraps = null;
+let currentSurfaces = null;
 let highlightMarker = null;
 
 function clearScene() {
@@ -35,6 +37,11 @@ function clearScene() {
     scene.remove(currentScraps);
     currentScraps.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     currentScraps = null;
+  }
+  if (currentSurfaces) {
+    scene.remove(currentSurfaces);
+    currentSurfaces.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    currentSurfaces = null;
   }
   if (highlightMarker) {
     scene.remove(highlightMarker);
@@ -71,9 +78,14 @@ function loadData(name, buffer) {
       scene.add(currentScraps);
     }
 
+    if (caveData.surfaces && caveData.surfaces.length > 0) {
+      currentSurfaces = buildSurfaces(caveData.surfaces);
+      scene.add(currentSurfaces);
+    }
+
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
-    ui.update(currentCenterline, currentStations, currentScraps);
+    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces);
 
     const info = document.getElementById('info');
     if (info) {
