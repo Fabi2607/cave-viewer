@@ -180,7 +180,7 @@ After completing any meaningful unit of work, follow these steps in order:
 **Goal:** Preview `.3d` and `.lox` files in the Nextcloud Files app.
 
 - [x] Scaffold a Nextcloud app in `nextcloud-app/` following the Files Viewer pattern
-- [ ] Register MIME types in `info.xml`: `application/x-survex-3d`, `application/x-therion-lox`
+- [x] Register MIME types in `info.xml`: `application/x-survex-3d`, `application/x-therion-lox`
 - [ ] Implement the viewer handler:
   - [ ] Register with `OCA.Viewer.registerHandler`
   - [ ] On open: create an iframe pointing at the bundled `index.html`

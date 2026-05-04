@@ -1,5 +1,13 @@
 # Progress Log
 
+## 2026-05-04 — Phase 8: Nextcloud Plugin — MIME type registration
+
+Added `appinfo/mimetypemapping.json` to `nextcloud-cave-viewer`:
+- `.3d` → `application/x-survex-3d`
+- `.lox` → `application/x-therion-lox`
+
+Nextcloud reads this file on app install/upgrade and writes the mappings into its `oc_mimetypes` table. Note: the PLAN said "in `info.xml`" but Nextcloud uses a dedicated JSON file for this — `info.xml` has no MIME type fields.
+
 ## 2026-05-04 — Phase 8: Nextcloud Plugin — Scaffold
 
 Created the `nextcloud-app/` skeleton:
