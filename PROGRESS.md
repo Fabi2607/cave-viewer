@@ -10,6 +10,8 @@ Created the `nextcloud-app/` skeleton:
 
 No JS or MIME types yet; those come in the next steps.
 
+The Nextcloud app lives in its own repo at `../nextcloud-cave-viewer/` (same pattern as `therion-vscode-plugin`), not inside this repo.
+
 ## 2026-05-04 — Phase 5: Therion `.lox` Parser + Scrap Renderer
 
 Implemented `.lox` binary parser and scrap geometry renderer.
