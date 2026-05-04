@@ -265,11 +265,9 @@ export function parseLox(arrayBuffer) {
     surfaceMeshes.push({ positions, indices: new Uint32Array(tempIdx) });
   }
 
-  // Pick title from the survey with the longest title string
-  let title = 'Cave Survey';
-  for (const s of surveys) {
-    if (s.title.length > title.length) title = s.title;
-  }
+  // id=0 is a null sentinel; the real root is the first non-zero survey with parent === 0
+  const rootSurvey = surveys.find(s => s.id !== 0 && s.parent === 0);
+  const title = rootSurvey ? (rootSurvey.title || rootSurvey.name || 'Cave Survey') : 'Cave Survey';
 
   return { stations: stationMap, legs, scraps: scrapMeshes, surfaces: surfaceMeshes, metadata: { title } };
 }
