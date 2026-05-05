@@ -1,5 +1,19 @@
 # Progress Log
 
+## 2026-05-05 — Phase 8: Project complete
+
+All eight phases are done. The Nextcloud plugin (`nextcloud-cave-viewer`) is fully implemented: MIME type repair-step migrations, `ViewerController` routing, Vite IIFE-built Vue component, Makefile packaging, and a 139 kB distributable archive. Pending item is a live test against a Docker-hosted Nextcloud instance; no code changes expected from that step.
+
+The plugin has its own `PLAN.md` and `PROGRESS.md` going forward.
+
+## 2026-05-04 — Phase 8: Nextcloud Plugin — packaging
+
+Added `Makefile` to `nextcloud-cave-viewer`. `make package` runs `npm install` (which clones cave-viewer via the git dependency and triggers its `prepare` build), copies `dist/` alongside the app source, and produces `build/artifacts/caveviewer.tar.gz` (139 KB). The archive has `caveviewer/` as the top-level directory, ready for manual installation in NC's `apps/` directory.
+
+`ViewerController::distDir()` now checks `dist/` at the app root first (packaged installs) then falls back to `node_modules/cave-viewer/dist/` (dev workflow).
+
+`build/` is excluded via `.gitignore`.
+
 ## 2026-05-04 — Phase 8: Nextcloud Plugin — dist bundle wiring
 
 Added `package.json` to `nextcloud-cave-viewer` with cave-viewer as a git+ssh dependency (`git+ssh://forgejo@git.tsaro.io/Riesending/cave-viewer.git`). Running `npm install` clones cave-viewer, triggers its `prepare` script (`npm run build`), and the built `dist/` lands in `node_modules/cave-viewer/dist/` — same pattern as `therion-vscode-plugin`.
