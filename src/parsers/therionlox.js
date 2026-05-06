@@ -231,54 +231,18 @@ export function parseLox(arrayBuffer) {
     scrapMeshes.push({ positions, indices });
   }
 
-  // Build surface terrain meshes from grid data
-  const surfaceMeshes = [];
-  for (const sf of surfaces) {
-    const { nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes: db } = sf;
-    if (nx < 2 || ny < 2) continue;
-
-    // Downsample large grids to ≤ 500 columns/rows for manageable geometry
-    const step = Math.max(1, Math.ceil(Math.max(nx, ny) / 500));
-    const snx  = Math.floor((nx - 1) / step) + 1;
-    const sny  = Math.floor((ny - 1) / step) + 1;
-
-    const dbDV   = new DataView(db.buffer, db.byteOffset);
-    const readAlt = (r, c) => dbDV.getFloat64(altPtr.position + (r * nx + c) * 8, true);
-
-    const positions   = new Float32Array(snx * sny * 3);
-    const sampledAlts = new Float32Array(snx * sny);
-
-    for (let row = 0; row < sny; row++) {
-      const srcRow = Math.min(row * step, ny - 1);
-      for (let col = 0; col < snx; col++) {
-        const srcCol = Math.min(col * step, nx - 1);
-        const alt    = readAlt(srcRow, srcCol);
-        const east   = originX + srcCol * xStepX + srcRow * yStepX;
-        const north  = originY + srcCol * xStepY + srcRow * yStepY;
-        const idx    = row * snx + col;
-        sampledAlts[idx]         = alt;
-        positions[idx * 3]       = east;
-        positions[idx * 3 + 1]   = alt;
-        positions[idx * 3 + 2]   = -north;
+  // Store raw altitude grids so the renderer can re-sample at any quality level.
+  const surfaceMeshes = surfaces
+    .filter(sf => sf.nx >= 2 && sf.ny >= 2)
+    .map(sf => {
+      const { surveyId, nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes: db } = sf;
+      const dbDV = new DataView(db.buffer, db.byteOffset);
+      const altitudes = new Float32Array(nx * ny);
+      for (let i = 0; i < nx * ny; i++) {
+        altitudes[i] = dbDV.getFloat64(altPtr.position + i * 8, true);
       }
-    }
-
-    // Build quads; skip cells where any corner has the no-data sentinel (alt === 0)
-    const tempIdx = [];
-    for (let row = 0; row < sny - 1; row++) {
-      for (let col = 0; col < snx - 1; col++) {
-        const tl = row * snx + col;
-        const tr = row * snx + col + 1;
-        const bl = (row + 1) * snx + col;
-        const br = (row + 1) * snx + col + 1;
-        if (sampledAlts[tl] > 0 && sampledAlts[tr] > 0 && sampledAlts[bl] > 0) tempIdx.push(tl, tr, bl);
-        if (sampledAlts[tr] > 0 && sampledAlts[br] > 0 && sampledAlts[bl] > 0) tempIdx.push(tr, br, bl);
-      }
-    }
-
-    if (tempIdx.length === 0) continue;
-    surfaceMeshes.push({ surveyId: sf.surveyId, positions, indices: new Uint32Array(tempIdx) });
-  }
+      return { surveyId, nx, ny, altitudes, originX, originY, xStepX, xStepY, yStepX, yStepY };
+    });
 
   // Extract surface bitmap image data (JPEG bytes) and world transform
   const surfaceBitmapData = surfaceBitmaps.map(sb => ({
