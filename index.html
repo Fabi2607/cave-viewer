@@ -26,6 +26,12 @@
     }
     #toolbar label { cursor: pointer; user-select: none; }
     #toolbar input[type=checkbox] { cursor: pointer; margin-right: 5px; accent-color: #4af; }
+    #proj-btn {
+      margin-top: 4px; padding: 1px 6px;
+      background: #333; color: #ccc; border: 1px solid #555;
+      font: 12px/1.8 monospace; cursor: pointer; text-align: left;
+    }
+    #proj-btn:hover { background: #444; }
     #scalebar {
       position: absolute; bottom: 40px; left: 12px;
       color: #ccc; font: 11px/1 monospace;
@@ -46,7 +52,7 @@
 <body>
   <canvas></canvas>
   <div id="info">Loading…</div>
-  <div id="hints">P – plan view<br>E – elevation<br>R – reset</div>
+  <div id="hints">P – plan view<br>E – elevation<br>R – reset<br>O – ortho toggle</div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

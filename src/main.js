@@ -12,11 +12,17 @@ import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
-const { camera, controls, update: updateControls, setBoundingBox, setView } = createCamera(renderer, scene);
+const { camera, controls, update: updateControls, setBoundingBox, setView, getActiveCamera, toggleOrtho } = createCamera(renderer, scene);
 const orientationGizmo = createOrientationGizmo(renderer, camera, controls);
 
 let stationsRef = null;
-const ui = createUI({ camera, controls, renderer, getStations: () => stationsRef, onStationClick });
+const ui = createUI({
+  camera, controls, renderer,
+  getCamera: getActiveCamera,
+  getStations: () => stationsRef,
+  onStationClick,
+  toggleOrtho,
+});
 
 let currentCenterline = null;
 let currentStations = null;
@@ -141,6 +147,12 @@ function emit(msg) {
     
 }
 
+window.addEventListener('keydown', (e) => {
+  if (e.key.toUpperCase() !== 'O') return;
+  if (e.target !== document.body && e.target.tagName !== 'CANVAS') return;
+  ui.setProjLabel(toggleOrtho());
+});
+
 // Inbound postMessage API
 window.addEventListener('message', (e) => {
   const msg = e.data;
@@ -164,7 +176,7 @@ if (import.meta.env.DEV && window.self === window.top) {
 function animate() {
   requestAnimationFrame(animate);
   updateControls();
-  renderer.render(scene, camera);
+  renderer.render(scene, getActiveCamera());
   orientationGizmo.render();
 }
 animate();

@@ -1,21 +1,33 @@
 import * as THREE from 'three';
 
-export function createUI({ camera, controls, renderer, getStations, onStationClick }) {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, toggleOrtho }) {
   const toolbar = document.createElement('div');
   toolbar.id = 'toolbar';
   document.body.appendChild(toolbar);
 
+  // Projection toggle button — created once, re-appended on each layer rebuild
+  const projBtn = document.createElement('button');
+  projBtn.id = 'proj-btn';
+  projBtn.textContent = 'Persp';
+  projBtn.addEventListener('click', () => {
+    const nowOrtho = toggleOrtho();
+    projBtn.textContent = nowOrtho ? 'Ortho' : 'Persp';
+  });
+
   createScaleBar(camera, controls);
-  createTooltip(camera, controls, renderer, getStations, onStationClick);
+  createTooltip(camera, controls, renderer, getCamera, getStations, onStationClick);
 
   return {
     update(centerline, stations, scraps, surfaces) {
-      updateLayerToggles(toolbar, centerline, stations, scraps, surfaces);
-    }
+      updateLayerToggles(toolbar, centerline, stations, scraps, surfaces, projBtn);
+    },
+    setProjLabel(isOrtho) {
+      projBtn.textContent = isOrtho ? 'Ortho' : 'Persp';
+    },
   };
 }
 
-function updateLayerToggles(toolbar, centerline, stations, scraps, surfaces) {
+function updateLayerToggles(toolbar, centerline, stations, scraps, surfaces, projBtn) {
   toolbar.innerHTML = '';
   const defs = [
     { label: 'Survey',   obj: centerline?.getObjectByName('survey') },
@@ -35,6 +47,7 @@ function updateLayerToggles(toolbar, centerline, stations, scraps, surfaces) {
     row.append(cb, ' ', label);
     toolbar.appendChild(row);
   }
+  if (projBtn) toolbar.appendChild(projBtn);
 }
 
 function createScaleBar(camera, controls) {
@@ -67,7 +80,7 @@ function createScaleBar(camera, controls) {
   update();
 }
 
-function createTooltip(camera, controls, renderer, getStations, onStationClick) {
+function createTooltip(camera, controls, renderer, getCamera, getStations, onStationClick) {
   const el = document.createElement('div');
   el.id = 'tooltip';
   document.body.appendChild(el);
@@ -91,7 +104,7 @@ function createTooltip(camera, controls, renderer, getStations, onStationClick) 
     const fovRad = camera.fov * (Math.PI / 180);
     const unitsPerPx = (2 * dist * Math.tan(fovRad / 2)) / window.innerHeight;
     raycaster.params.Points = { threshold: unitsPerPx * 6 };
-    raycaster.setFromCamera(pointer, camera);
+    raycaster.setFromCamera(pointer, getCamera());
     return raycaster.intersectObjects(getPointsObjs(), false);
   }
 

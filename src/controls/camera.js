@@ -64,6 +64,38 @@ export function createCamera(renderer, scene) {
     controls.update();
   }
 
+  // Orthographic camera — frustum derived from perspective camera each frame
+  const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50000);
+  let isOrtho = false;
+
+  function getActiveCamera() {
+    return isOrtho ? orthoCamera : camera;
+  }
+
+  function syncOrtho() {
+    if (!isOrtho) return;
+    const dist = Math.max(camera.position.distanceTo(controls.target), 0.01);
+    const fovRad = camera.fov * (Math.PI / 180);
+    const h = 2 * Math.tan(fovRad / 2) * dist;
+    const w = h * camera.aspect;
+    orthoCamera.left   = -w / 2;
+    orthoCamera.right  =  w / 2;
+    orthoCamera.top    =  h / 2;
+    orthoCamera.bottom = -h / 2;
+    orthoCamera.near   = camera.near;
+    orthoCamera.far    = camera.far;
+    orthoCamera.position.copy(camera.position);
+    orthoCamera.quaternion.copy(camera.quaternion);
+    orthoCamera.up.copy(camera.up);
+    orthoCamera.updateProjectionMatrix();
+  }
+
+  function toggleOrtho() {
+    isOrtho = !isOrtho;
+    syncOrtho();
+    return isOrtho;
+  }
+
   let boundingBox = null;
 
   function setBoundingBox(box) {
@@ -92,7 +124,8 @@ export function createCamera(renderer, scene) {
 
   function update() {
     controls.update();
+    syncOrtho();
   }
 
-  return { camera, controls, setBoundingBox, update, setView };
+  return { camera, controls, setBoundingBox, update, setView, getActiveCamera, toggleOrtho };
 }
