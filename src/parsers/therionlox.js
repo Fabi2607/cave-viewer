@@ -54,11 +54,12 @@ export function parseLox(arrayBuffer) {
     return new TextDecoder().decode(dataBytes.subarray(ptr.position, end));
   }
 
-  const surveys  = [];   // { id, name, title, parent }
-  const stations = [];   // { id, surveyId, namePtr, commentPtr, flags, c[3] }
-  const shots    = [];   // { from, to, fLRUD[4], tLRUD[4], flags, sectionType, surveyId, threshold }
-  const scraps   = [];   // { id, surveyId, numPoints, pointsPtr, num3Angles, anglesPtr, dataBytes }
-  const surfaces = [];   // { surveyId, nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes }
+  const surveys       = [];  // { id, name, title, parent }
+  const stations      = [];  // { id, surveyId, namePtr, commentPtr, flags, c[3] }
+  const shots         = [];  // { from, to, fLRUD[4], tLRUD[4], flags, sectionType, surveyId, threshold }
+  const scraps        = [];  // { id, surveyId, numPoints, pointsPtr, num3Angles, anglesPtr, dataBytes }
+  const surfaces      = [];  // { surveyId, nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes }
+  const surfaceBitmaps = []; // { surveyId, bmpPtr, originX, originY, xAxisX, xAxisY, yAxisX, yAxisY, dataBytes }
 
   // Parse all chunks
   while (pos + 16 <= len) {
@@ -135,6 +136,20 @@ export function parseLox(arrayBuffer) {
           const yStepX   = f64();
           const yStepY   = f64();
           surfaces.push({ surveyId, nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes });
+          break;
+        }
+        case CHUNK_SURFACEBMP: {
+          // Record layout (64 bytes): surveyId(4) + unk(4) + bmpPtr(8) + 6×float64(48)
+          const surveyId = u32();
+          u32(); // reserved
+          const bmpPtr  = dataPtr();
+          const originX = f64();
+          const originY = f64();
+          const xAxisX  = f64();
+          const xAxisY  = f64();
+          const yAxisX  = f64();
+          const yAxisY  = f64();
+          surfaceBitmaps.push({ surveyId, bmpPtr, originX, originY, xAxisX, xAxisY, yAxisX, yAxisY, dataBytes });
           break;
         }
         default: {
@@ -262,12 +277,21 @@ export function parseLox(arrayBuffer) {
     }
 
     if (tempIdx.length === 0) continue;
-    surfaceMeshes.push({ positions, indices: new Uint32Array(tempIdx) });
+    surfaceMeshes.push({ surveyId: sf.surveyId, positions, indices: new Uint32Array(tempIdx) });
   }
+
+  // Extract surface bitmap image data (JPEG bytes) and world transform
+  const surfaceBitmapData = surfaceBitmaps.map(sb => ({
+    surveyId: sb.surveyId,
+    imageData: sb.dataBytes.slice(sb.bmpPtr.position, sb.bmpPtr.position + sb.bmpPtr.size),
+    originX: sb.originX, originY: sb.originY,
+    xAxisX: sb.xAxisX, xAxisY: sb.xAxisY,
+    yAxisX: sb.yAxisX, yAxisY: sb.yAxisY,
+  }));
 
   // id=0 is a null sentinel; the real root is the first non-zero survey with parent === 0
   const rootSurvey = surveys.find(s => s.id !== 0 && s.parent === 0);
   const title = rootSurvey ? (rootSurvey.title || rootSurvey.name || 'Cave Survey') : 'Cave Survey';
 
-  return { stations: stationMap, legs, scraps: scrapMeshes, surfaces: surfaceMeshes, metadata: { title } };
+  return { stations: stationMap, legs, scraps: scrapMeshes, surfaces: surfaceMeshes, surfaceBitmaps: surfaceBitmapData, metadata: { title } };
 }

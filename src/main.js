@@ -87,7 +87,7 @@ function loadData(name, buffer) {
     }
 
     if (caveData.surfaces && caveData.surfaces.length > 0) {
-      currentSurfaces = buildSurfaces(caveData.surfaces);
+      currentSurfaces = buildSurfaces(caveData.surfaces, caveData.surfaceBitmaps);
       scene.add(currentSurfaces);
     }
 
