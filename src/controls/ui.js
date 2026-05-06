@@ -75,7 +75,7 @@ function appendTerrainControls(toolbar, ctrl) {
   // Quality (max grid size) slider — rebuilds geometry on release
   {
     const row    = makeSubRow();
-    const slider = makeRange(100, 1000, 50, SURFACE_MAX_GRID_DEFAULT);
+    const slider = makeRange(100, ctrl.naturalMax, 50, SURFACE_MAX_GRID_DEFAULT);
     const val    = makeValSpan(String(SURFACE_MAX_GRID_DEFAULT));
     slider.addEventListener('input',  () => { val.textContent = slider.value; });
     slider.addEventListener('change', () => ctrl.setMaxGrid(+slider.value));

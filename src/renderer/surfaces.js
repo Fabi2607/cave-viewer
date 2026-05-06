@@ -51,8 +51,11 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
     group.add(new THREE.Mesh(geo, mat));
   }
 
+  const naturalMax = surfaces.reduce((m, s) => Math.max(m, s.nx, s.ny), 0);
+
   group.userData.controller = {
     hasBitmaps: surfaceBitmaps.length > 0,
+    naturalMax,
 
     setOpacity(v) {
       for (const { mat } of items) mat.opacity = v;
