@@ -8,10 +8,12 @@ import { parseSurvex3d } from './parsers/survex3d.js';
 import { parseLox } from './parsers/therionlox.js';
 import { buildScraps } from './renderer/scraps.js';
 import { buildSurfaces } from './renderer/surfaces.js';
+import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
 const { camera, controls, update: updateControls, setBoundingBox, setView } = createCamera(renderer, scene);
+const orientationGizmo = createOrientationGizmo(renderer, camera, controls);
 
 let stationsRef = null;
 const ui = createUI({ camera, controls, renderer, getStations: () => stationsRef, onStationClick });
@@ -163,5 +165,6 @@ function animate() {
   requestAnimationFrame(animate);
   updateControls();
   renderer.render(scene, camera);
+  orientationGizmo.render();
 }
 animate();
