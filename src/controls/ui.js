@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SURFACE_MAX_GRID_DEFAULT } from '../renderer/surfaces.js';
+import { SURFACE_MAX_GRID_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
 
 export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, toggleOrtho }) {
   const toolbar = document.createElement('div');

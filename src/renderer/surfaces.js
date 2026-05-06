@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const SURFACE_COLOR    = 0x8b7355;
-const SURFACE_OPACITY  = 0.70;
+export const SURFACE_OPACITY  = 0.70;
 export const SURFACE_MAX_GRID_DEFAULT = 500;
 
 /**
