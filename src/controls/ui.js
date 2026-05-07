@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SURFACE_MAX_GRID_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
+import { SURFACE_STEP_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
 
 export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, toggleOrtho }) {
   const toolbar = document.createElement('div');
@@ -68,18 +68,18 @@ function appendTerrainControls(toolbar, ctrl) {
       ctrl.setOpacity(+slider.value);
       val.textContent = Math.round(+slider.value * 100) + '%';
     });
-    row.append('Opacity ', slider, ' ', val);
+    row.append('Opacity ', slider, ' ', val);
     toolbar.appendChild(row);
   }
 
-  // Quality (max grid size) slider — rebuilds geometry on release
+  // Downsample slider: 1x = full resolution, 8x = 1/8 resolution
   {
     const row    = makeSubRow();
-    const slider = makeRange(100, ctrl.naturalMax, 50, SURFACE_MAX_GRID_DEFAULT);
-    const val    = makeValSpan(String(SURFACE_MAX_GRID_DEFAULT));
-    slider.addEventListener('input',  () => { val.textContent = slider.value; });
-    slider.addEventListener('change', () => ctrl.setMaxGrid(+slider.value));
-    row.append('Quality ', slider, ' ', val);
+    const slider = makeRange(1, 8, 1, SURFACE_STEP_DEFAULT);
+    const val    = makeValSpan(SURFACE_STEP_DEFAULT + 'x');
+    slider.addEventListener('input',  () => { val.textContent = slider.value + 'x'; });
+    slider.addEventListener('change', () => ctrl.setStep(+slider.value));
+    row.append('Downsample ', slider, ' ', val);
     toolbar.appendChild(row);
   }
 }
@@ -111,7 +111,7 @@ function makeCheckbox(checked) {
 
 function makeRange(min, max, step, value) {
   const r = document.createElement('input');
-  r.type = 'range';
+  r.type  = 'range';
   r.min   = min;
   r.max   = max;
   r.step  = step;
@@ -193,7 +193,7 @@ function createTooltip(camera, controls, renderer, getCamera, getStations, onSta
     const hits = hitTest(e);
     if (hits.length) {
       const { name, depth } = hits[0].object.userData.stations[hits[0].index];
-      el.textContent = `${name}  −${depth.toFixed(0)} m`;
+      el.textContent = `${name}  -${depth.toFixed(0)} m`;
       el.style.display = 'block';
       el.style.left = (e.clientX + 14) + 'px';
       el.style.top  = (e.clientY - 24) + 'px';

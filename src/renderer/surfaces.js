@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const SURFACE_COLOR    = 0x8b7355;
 export const SURFACE_OPACITY  = 0.70;
-export const SURFACE_MAX_GRID_DEFAULT = 500;
+export const SURFACE_STEP_DEFAULT = 4; // downsample factor applied to the raw grid
 
 /**
  * Build a THREE.Group with one Mesh per surface grid.
@@ -22,7 +22,7 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
   for (const sf of surfaces) {
     const bmp  = bmpMap.get(sf.surveyId);
     const dim  = bmp ? jpegDimensions(bmp.imageData) : null;
-    const built = sampleGrid(sf, SURFACE_MAX_GRID_DEFAULT);
+    const built = sampleGrid(sf, SURFACE_STEP_DEFAULT);
     if (!built) continue;
 
     const geo = new THREE.BufferGeometry();
@@ -51,11 +51,8 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
     group.add(new THREE.Mesh(geo, mat));
   }
 
-  const naturalMax = surfaces.reduce((m, s) => Math.max(m, s.nx, s.ny), 0);
-
   group.userData.controller = {
     hasBitmaps: surfaceBitmaps.length > 0,
-    naturalMax,
 
     setOpacity(v) {
       for (const { mat } of items) mat.opacity = v;
@@ -70,9 +67,9 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
       }
     },
 
-    setMaxGrid(maxGrid) {
+    setStep(step) {
       for (const item of items) {
-        const built = sampleGrid(item.rawSurface, maxGrid);
+        const built = sampleGrid(item.rawSurface, step);
         if (!built) continue;
         applyGeometry(item.geo, built, item.bmp, item.dim, item.mat.map ? item.savedMap : null);
       }
@@ -86,10 +83,9 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/** Sample the altitude grid at the given max resolution and return positions + indices. */
-function sampleGrid(sf, maxGrid) {
+/** Sample the altitude grid at the given downsample step (1 = full resolution). */
+function sampleGrid(sf, step) {
   const { nx, ny, altitudes, originX, originY, xStepX, xStepY, yStepX, yStepY } = sf;
-  const step = Math.max(1, Math.ceil(Math.max(nx, ny) / maxGrid));
   const snx  = Math.floor((nx - 1) / step) + 1;
   const sny  = Math.floor((ny - 1) / step) + 1;
 
@@ -129,12 +125,7 @@ function sampleGrid(sf, maxGrid) {
 function applyGeometry(geo, built, bmp, dim, savedMap = null) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(built.positions, 3));
   geo.setIndex(new THREE.BufferAttribute(built.indices, 1));
-  if (bmp && dim && savedMap !== null) {
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(
-      computeUVs(built.positions, bmp, dim.w, dim.h), 2
-    ));
-  } else if (bmp && dim) {
-    // Pre-compute UVs; texture may not be loaded yet but we need them ready.
+  if (bmp && dim) {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(
       computeUVs(built.positions, bmp, dim.w, dim.h), 2
     ));
