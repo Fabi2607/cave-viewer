@@ -28,19 +28,15 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
     const geo = new THREE.BufferGeometry();
     applyGeometry(geo, built, bmp, dim);
 
-    const mat = new THREE.MeshStandardMaterial({
-      color: (bmp && dim) ? 0xffffff : SURFACE_COLOR,
-      transparent: true,
-      opacity: SURFACE_OPACITY,
-      side: THREE.DoubleSide,
-      roughness: 0.85,
-      metalness: 0,
-    });
+    const hasTexture = !!(bmp && dim);
+    const mat = hasTexture
+      ? new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: SURFACE_OPACITY, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: SURFACE_COLOR, transparent: true, opacity: SURFACE_OPACITY, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
 
-    const item = { geo, mat, rawSurface: sf, bmp, dim, savedMap: null };
+    const item = { geo, mat, rawSurface: sf, bmp, dim, savedMap: null, hasTexture };
     items.push(item);
 
-    if (bmp && dim) {
+    if (hasTexture) {
       loadBitmapTexture(bmp.imageData).then(tex => {
         item.savedMap = tex;
         mat.map = tex;
@@ -60,10 +56,17 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
 
     setTextured(on) {
       for (const item of items) {
-        if (!item.bmp || !item.dim) continue;
-        item.mat.map = on ? item.savedMap : null;
-        item.mat.color.set(on && item.savedMap ? 0xffffff : SURFACE_COLOR);
-        item.mat.needsUpdate = true;
+        if (!item.hasTexture) continue;
+        const mesh = group.children.find(c => c.geometry === item.geo);
+        if (!mesh) continue;
+        const opacity = mesh.material.opacity;
+        mesh.material.dispose();
+        if (on && item.savedMap) {
+          mesh.material = new THREE.MeshBasicMaterial({ color: 0xffffff, map: item.savedMap, transparent: true, opacity, side: THREE.DoubleSide });
+        } else {
+          mesh.material = new THREE.MeshStandardMaterial({ color: SURFACE_COLOR, transparent: true, opacity, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
+        }
+        item.mat = mesh.material;
       }
     },
 
@@ -71,7 +74,7 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
       for (const item of items) {
         const built = sampleGrid(item.rawSurface, step);
         if (!built) continue;
-        applyGeometry(item.geo, built, item.bmp, item.dim, item.mat.map ? item.savedMap : null);
+        applyGeometry(item.geo, built, item.bmp, item.dim);
       }
     },
   };
@@ -177,9 +180,14 @@ function loadBitmapTexture(imageData) {
     const url  = URL.createObjectURL(blob);
     const img  = new Image();
     img.onload = () => {
-      const tex = new THREE.Texture(img);
-      tex.needsUpdate = true;
+      const canvas = document.createElement('canvas');
+      canvas.width  = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
       URL.revokeObjectURL(url);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
       resolve(tex);
     };
     img.src = url;
