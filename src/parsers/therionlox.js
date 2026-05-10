@@ -10,8 +10,8 @@
 // CHUNK_SURFACE record layout (68 bytes, verified against Riesending.lox):
 //   surveyId(4) + nx(4) + ny(4) + altDataPtr(8)
 //   + originX(8) + originY(8)           ← East/North of grid origin
-//   + xStepX(8) + xStepY(8)             ← East/North per column step
-//   + yStepX(8) + yStepY(8)             ← East/North per row step
+//   + xStepX(8) + yStepX(8)             ← ΔEast per column step, ΔEast per row step
+//   + xStepY(8) + yStepY(8)             ← ΔNorth per column step, ΔNorth per row step
 // Data section: nx×ny float64 altitudes, row-major; 0.0 = no-data sentinel
 
 // Chunk type IDs
@@ -132,8 +132,8 @@ export function parseLox(arrayBuffer) {
           const originX  = f64();
           const originY  = f64();
           const xStepX   = f64();
-          const xStepY   = f64();
           const yStepX   = f64();
+          const xStepY   = f64();
           const yStepY   = f64();
           surfaces.push({ surveyId, nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes });
           break;
@@ -146,8 +146,8 @@ export function parseLox(arrayBuffer) {
           const originX = f64();
           const originY = f64();
           const xAxisX  = f64();
-          const xAxisY  = f64();
           const yAxisX  = f64();
+          const xAxisY  = f64();
           const yAxisY  = f64();
           surfaceBitmaps.push({ surveyId, bmpPtr, originX, originY, xAxisX, xAxisY, yAxisX, yAxisY, dataBytes });
           break;
