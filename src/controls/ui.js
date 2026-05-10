@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SURFACE_STEP_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
 
-export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, toggleOrtho }) {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, toggleOrtho, onOpenFile }) {
   const toolbar = document.createElement('div');
   toolbar.id = 'toolbar';
   document.body.appendChild(toolbar);
@@ -14,12 +14,34 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
     projBtn.textContent = nowOrtho ? 'Ortho' : 'Persp';
   });
 
+  let openBtn = null;
+  if (onOpenFile && typeof acquireVsCodeApi === 'undefined') {
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.3d,.lox';
+    fileInput.style.display = 'none';
+    document.body.appendChild(fileInput);
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      file.arrayBuffer().then(buf => onOpenFile(file.name, buf));
+      fileInput.value = '';
+    });
+
+    openBtn = document.createElement('button');
+    openBtn.id = 'proj-btn';
+    openBtn.textContent = 'Open…';
+    openBtn.addEventListener('click', () => fileInput.click());
+  }
+
+  if (openBtn) toolbar.appendChild(openBtn);
+
   createScaleBar(camera, controls);
   createTooltip(camera, controls, renderer, getCamera, getStations, onStationClick);
 
   return {
     update(centerline, stations, scraps, surfaces) {
-      buildToolbar(toolbar, centerline, stations, scraps, surfaces, projBtn);
+      buildToolbar(toolbar, centerline, stations, scraps, surfaces, projBtn, openBtn);
     },
     setProjLabel(isOrtho) {
       projBtn.textContent = isOrtho ? 'Ortho' : 'Persp';
@@ -27,8 +49,10 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   };
 }
 
-function buildToolbar(toolbar, centerline, stations, scraps, surfaces, projBtn) {
+function buildToolbar(toolbar, centerline, stations, scraps, surfaces, projBtn, openBtn) {
   toolbar.innerHTML = '';
+
+  if (openBtn) toolbar.appendChild(openBtn);
 
   const simpleLayers = [
     { label: 'Survey',   obj: centerline?.getObjectByName('survey') },

@@ -22,6 +22,7 @@ const ui = createUI({
   getStations: () => stationsRef,
   onStationClick,
   toggleOrtho,
+  onOpenFile: loadData,
 });
 
 let currentCenterline = null;
