@@ -9,6 +9,43 @@ export function createCamera(renderer, scene) {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
 
+  // Center-of-rotation indicator: three perpendicular circles that fade in/out
+  const indicatorMat = new THREE.LineBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0, depthTest: false,
+  });
+  const indicatorGroup = new THREE.Group();
+  indicatorGroup.renderOrder = 999;
+
+  function makeCircleGeo() {
+    const pts = [];
+    for (let i = 0; i <= 64; i++) {
+      const a = (i / 64) * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a), Math.sin(a), 0));
+    }
+    return new THREE.BufferGeometry().setFromPoints(pts);
+  }
+
+  const circleXZ = new THREE.LineLoop(makeCircleGeo(), indicatorMat);
+  circleXZ.rotation.x = Math.PI / 2;
+  const circleYZ = new THREE.LineLoop(makeCircleGeo(), indicatorMat);
+  circleYZ.rotation.y = Math.PI / 2;
+  const circleXY = new THREE.LineLoop(makeCircleGeo(), indicatorMat);
+  indicatorGroup.add(circleXY, circleXZ, circleYZ);
+  scene.add(indicatorGroup);
+
+  let indicatorTarget = 0;
+  let indicatorTimer = null;
+
+  controls.addEventListener('start', () => {
+    clearTimeout(indicatorTimer);
+    indicatorTimer = null;
+    indicatorTarget = 0.75;
+  });
+  controls.addEventListener('end', () => {
+    clearTimeout(indicatorTimer);
+    indicatorTimer = setTimeout(() => { indicatorTarget = 0; }, 800);
+  });
+
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -125,6 +162,11 @@ export function createCamera(renderer, scene) {
   function update() {
     controls.update();
     syncOrtho();
+
+    indicatorGroup.position.copy(controls.target);
+    const dist = Math.max(camera.position.distanceTo(controls.target), 0.01);
+    indicatorGroup.scale.setScalar(dist * 0.04);
+    indicatorMat.opacity += (indicatorTarget - indicatorMat.opacity) * 0.12;
   }
 
   return { camera, controls, setBoundingBox, update, setView, getActiveCamera, toggleOrtho };
