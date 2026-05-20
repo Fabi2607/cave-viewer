@@ -8,6 +8,7 @@ import { parseSurvex3d } from './parsers/survex3d.js';
 import { parseLox } from './parsers/therionlox.js';
 import { buildScraps } from './renderer/scraps.js';
 import { buildSurfaces } from './renderer/surfaces.js';
+import { buildTubes } from './renderer/tubes.js';
 import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 
 const canvas = document.querySelector('canvas');
@@ -29,6 +30,7 @@ let currentCenterline = null;
 let currentStations = null;
 let currentScraps = null;
 let currentSurfaces = null;
+let currentTubes = null;
 let highlightMarker = null;
 
 function clearScene() {
@@ -51,6 +53,11 @@ function clearScene() {
     scene.remove(currentSurfaces);
     currentSurfaces.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     currentSurfaces = null;
+  }
+  if (currentTubes) {
+    scene.remove(currentTubes);
+    currentTubes.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    currentTubes = null;
   }
   if (highlightMarker) {
     scene.remove(highlightMarker);
@@ -92,9 +99,12 @@ function loadData(name, buffer) {
       scene.add(currentSurfaces);
     }
 
+    currentTubes = buildTubes(caveData.legs, caveData.lrud ?? null, caveData.stations);
+    if (currentTubes) scene.add(currentTubes);
+
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
-    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces);
+    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, currentTubes);
 
     const info = document.getElementById('info');
     if (info) {

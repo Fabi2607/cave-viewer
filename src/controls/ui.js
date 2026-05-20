@@ -40,8 +40,8 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   createTooltip(camera, controls, renderer, getCamera, getStations, onStationClick);
 
   return {
-    update(centerline, stations, scraps, surfaces) {
-      buildToolbar(toolbar, centerline, stations, scraps, surfaces, projBtn, openBtn);
+    update(centerline, stations, scraps, surfaces, tubes) {
+      buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn);
     },
     setProjLabel(isOrtho) {
       projBtn.textContent = isOrtho ? 'Ortho' : 'Persp';
@@ -49,7 +49,7 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   };
 }
 
-function buildToolbar(toolbar, centerline, stations, scraps, surfaces, projBtn, openBtn) {
+function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn) {
   toolbar.innerHTML = '';
 
   if (openBtn) toolbar.appendChild(openBtn);
@@ -60,6 +60,7 @@ function buildToolbar(toolbar, centerline, stations, scraps, surfaces, projBtn, 
     { label: 'Surface',  obj: centerline?.getObjectByName('surface') },
     { label: 'Stations', obj: stations },
     { label: 'Scraps',   obj: scraps },
+    { label: 'Tubes',    obj: tubes },
   ];
   for (const { label, obj } of simpleLayers) {
     if (obj) toolbar.appendChild(makeToggleRow(label, obj));

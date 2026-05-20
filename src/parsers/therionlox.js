@@ -111,7 +111,7 @@ export function parseLox(arrayBuffer) {
           const sectionType = u32();
           const surveyId   = u32();
           const threshold  = f64();
-          shots.push({ from, to, rawFlags, sectionType, surveyId });
+          shots.push({ from, to, rawFlags, sectionType, surveyId, fL, fR, fU, fD, tL, tR, tU, tD });
           break;
         }
         case CHUNK_SCRAP: {
@@ -177,6 +177,16 @@ export function parseLox(arrayBuffer) {
     const fullName = sName ? `${sName}.${st.name}` : st.name;
     stationMap.set(fullName, { x: st.x, y: st.y, z: st.z, flags: st.flags });
     stationById.set(st.id, { x: st.x, y: st.y, z: st.z, name: fullName });
+  }
+
+  // Build LRUD map: stationName → {l, r, u, d} from shot endpoints
+  const lrud = new Map();
+  for (const sh of shots) {
+    if (sh.rawFlags & SHOT_SPLAY) continue;
+    const from = stationById.get(sh.from);
+    const to   = stationById.get(sh.to);
+    if (from) accumLRUD(lrud, from.name, sh.fL, sh.fR, sh.fU, sh.fD);
+    if (to)   accumLRUD(lrud, to.name,   sh.tL, sh.tR, sh.tU, sh.tD);
   }
 
   // Build legs from shots (skip NOT_VISIBLE which are internal LRUD arcs)
@@ -257,5 +267,15 @@ export function parseLox(arrayBuffer) {
   const rootSurvey = surveys.find(s => s.id !== 0 && s.parent === 0);
   const title = rootSurvey ? (rootSurvey.title || rootSurvey.name || 'Cave Survey') : 'Cave Survey';
 
-  return { stations: stationMap, legs, scraps: scrapMeshes, surfaces: surfaceMeshes, surfaceBitmaps: surfaceBitmapData, metadata: { title } };
+  return { stations: stationMap, legs, lrud, scraps: scrapMeshes, surfaces: surfaceMeshes, surfaceBitmaps: surfaceBitmapData, metadata: { title } };
+}
+
+function accumLRUD(map, name, l, r, u, d) {
+  if (!(l > 0 || r > 0 || u > 0 || d > 0)) return;
+  const ex = map.get(name);
+  if (!ex) {
+    map.set(name, { l, r, u, d });
+  } else {
+    map.set(name, { l: (ex.l + l) / 2, r: (ex.r + r) / 2, u: (ex.u + u) / 2, d: (ex.d + d) / 2 });
+  }
 }

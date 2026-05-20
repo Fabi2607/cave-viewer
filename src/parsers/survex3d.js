@@ -89,6 +89,7 @@ export function parseSurvex3d(arrayBuffer) {
 
   const stations = new Map();
   const legs = [];
+  const lrud = new Map();
 
   let currentStyle = -1;
   let label = '';
@@ -102,6 +103,12 @@ export function parseSurvex3d(arrayBuffer) {
 
   function readUint32() {
     return readInt32() >>> 0;
+  }
+
+  function readInt16() {
+    const v = bytes[pos] | (bytes[pos + 1] << 8);
+    pos += 2;
+    return v < 0x8000 ? v : v - 0x10000;
   }
 
   function readLabelDelta() {
@@ -146,10 +153,21 @@ export function parseSurvex3d(arrayBuffer) {
     if (code === 0x13) { pos += 4; continue; } // DATE_RANGE (uint16 + uint16)
     if (code === 0x1f) { pos += 20; continue;} // ERROR (5 × int32)
 
-    // XSECT (0x30–0x33): label delta + 4 dimensions (int16 or int32)
+    // XSECT (0x30–0x33): label delta + L, R, U, D (int16 cm or int32 cm)
     if (code >= 0x30 && code <= 0x33) {
       readLabelDelta();
-      pos += (code <= 0x31) ? 8 : 16;
+      let l, r, u, d;
+      if (code <= 0x31) {
+        l = readInt16(); r = readInt16(); u = readInt16(); d = readInt16();
+      } else {
+        l = readInt32(); r = readInt32(); u = readInt32(); d = readInt32();
+      }
+      lrud.set(label, {
+        l: l > 0 ? l / 100 : 0,
+        r: r > 0 ? r / 100 : 0,
+        u: u > 0 ? u / 100 : 0,
+        d: d > 0 ? d / 100 : 0,
+      });
       continue;
     }
 
@@ -187,6 +205,7 @@ export function parseSurvex3d(arrayBuffer) {
   return {
     stations,
     legs,
+    lrud,
     metadata: { title, coordSys, separator, timestamp, hasExtendedElevation, version },
   };
 }
