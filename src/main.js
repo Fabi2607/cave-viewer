@@ -81,6 +81,9 @@ function loadData(name, buffer) {
     const isLox = typeof name === 'string' && name.toLowerCase().endsWith('.lox');
     const caveData = isLox ? parseLox(buffer) : parseSurvex3d(buffer);
     const eY = computeEntranceY(caveData.stations);
+    let minY = Infinity;
+    for (const leg of caveData.legs) minY = Math.min(minY, leg.fromY, leg.toY);
+    const depthRange = eY - minY;
 
     currentCenterline = buildCenterline(caveData.legs, eY);
     currentStations   = buildStations(caveData.stations, eY);
@@ -90,7 +93,7 @@ function loadData(name, buffer) {
     scene.add(currentStations);
 
     if (caveData.scraps && caveData.scraps.length > 0) {
-      currentScraps = buildScraps(caveData.scraps);
+      currentScraps = buildScraps(caveData.scraps, eY, depthRange);
       scene.add(currentScraps);
     }
 
@@ -99,7 +102,7 @@ function loadData(name, buffer) {
       scene.add(currentSurfaces);
     }
 
-    currentTubes = buildTubes(caveData.legs, caveData.lrud ?? null, caveData.stations);
+    currentTubes = buildTubes(caveData.legs, caveData.lrud ?? null, caveData.stations, eY, depthRange);
     if (currentTubes) scene.add(currentTubes);
 
     const box = new THREE.Box3().setFromObject(currentCenterline);

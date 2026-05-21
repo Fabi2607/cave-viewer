@@ -2,16 +2,14 @@ import * as THREE from 'three';
 
 const N = 8; // vertices per cross-section ring
 
-/**
- * Build passage tube geometry from survey legs using LRUD data (primary) or
- * splay legs (fallback) to define passage cross-sections.
- *
- * @param {Array}  legs     - parsed leg array ({fromX,fromY,fromZ,toX,toY,toZ,flags})
- * @param {Map}    lrud     - station name → {l,r,u,d} (from parsers; may be empty/null)
- * @param {Map}    stations - station name → {x,y,z,flags}
- * @returns {THREE.Group|null}
- */
-export function buildTubes(legs, lrud, stations) {
+const _c = new THREE.Color();
+function depthColor(y, entranceY, depthRange) {
+  const t = depthRange > 0 ? Math.max(0, Math.min(1, (entranceY - y) / depthRange)) : 0;
+  _c.setHSL(t * 0.667, 1.0, 0.5);
+  return _c;
+}
+
+export function buildTubes(legs, lrud, stations, entranceY = 0, depthRange = 0) {
   // Build position-keyed LRUD lookup combining named map + stations coordinates
   const posLrud = new Map();
   if (lrud && stations) {
@@ -37,6 +35,7 @@ export function buildTubes(legs, lrud, stations) {
   }
 
   const positions = [];
+  const colors = [];
   const indices = [];
   let vCount = 0;
 
@@ -72,10 +71,12 @@ export function buildTubes(legs, lrud, stations) {
 
     const baseFrom = vCount;
     appendRing(positions, leg.fromX, leg.fromY, leg.fromZ, rx, rz, lf);
+    appendRingColor(colors, leg.fromY, entranceY, depthRange, N);
     vCount += N;
 
     const baseTo = vCount;
     appendRing(positions, leg.toX, leg.toY, leg.toZ, rx, rz, lt);
+    appendRingColor(colors, leg.toY, entranceY, depthRange, N);
     vCount += N;
 
     // Stitch the two rings into a tube wall
@@ -90,6 +91,7 @@ export function buildTubes(legs, lrud, stations) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color',    new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
@@ -98,11 +100,13 @@ export function buildTubes(legs, lrud, stations) {
     transparent: true,
     opacity: 0.65,
     side: THREE.DoubleSide,
+    vertexColors: false,
   });
 
   const mesh = new THREE.Mesh(geo, mat);
   const group = new THREE.Group();
   group.name = 'tubes';
+  group.userData.material = mat;
   group.add(mesh);
   return group;
 }
@@ -125,6 +129,11 @@ function splayLRUD(splays, rx, rz) {
     else if (-uComp > maxD) maxD = -uComp;
   }
   return (maxR + maxL + maxU + maxD > 0.1) ? { l: maxL, r: maxR, u: maxU, d: maxD } : null;
+}
+
+function appendRingColor(colors, stationY, entranceY, depthRange, n) {
+  const c = depthColor(stationY, entranceY, depthRange);
+  for (let i = 0; i < n; i++) colors.push(c.r, c.g, c.b);
 }
 
 // Append N ring vertices to the positions array.

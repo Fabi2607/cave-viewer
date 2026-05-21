@@ -1,4 +1,4 @@
-// Survex .3d v8 parser
+// Survex .3d v3-v8 parser
 // Coordinate transform: Survex left-handed Z-up (cm) → Three.js right-handed Y-up (m)
 //   threeX = survexX / 100
 //   threeY = survexZ / 100
@@ -31,9 +31,9 @@ export const STYLE_NOSURVEY  = 0x04;
 const decoder = new TextDecoder();
 
 /**
- * Parse a Survex .3d v8 file.
+ * Parse a Survex .3d v3–v8 file.
  * @param {ArrayBuffer} arrayBuffer
- * @returns {{ stations: Map<string,{x,y,z,flags}>, legs: Array, metadata: object }}
+ * @returns {{ stations: Map<string,{x,y,z,flags}>, legs: Array, lrud: Map, metadata: object }}
  */
 export function parseSurvex3d(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
@@ -61,29 +61,42 @@ export function parseSurvex3d(arrayBuffer) {
   const verEnd = indexOf(0x0a, pos);
   const versionStr = decode(pos, verEnd);
   const version = parseInt(versionStr.slice(1));
-  if (isNaN(version) || version < 8) {
-    throw new Error(`Unsupported .3d version: ${versionStr} (need v8+)`);
+  if (isNaN(version) || version < 3) {
+    throw new Error(`Unsupported .3d version: ${versionStr} (need v3+)`);
   }
   pos = verEnd + 1;
 
-  // Metadata block: title\0[coordSys\0[separatorChar]]\n  (all zero-byte separated, \n terminated)
-  const metaEnd = indexOf(0x0a, pos);
-  const metaBytes = bytes.subarray(pos, metaEnd);
-  const metaParts = splitOnNull(metaBytes);
-  const title     = metaParts[0] ?? '';
-  const coordSys  = metaParts[1] ?? '';
-  const separator = metaParts[2]?.[0] ?? '.';
-  pos = metaEnd + 1;
+  let title = '', coordSys = '', separator = '.', timestamp = null, hasExtendedElevation = false;
 
-  // Timestamp line: "@<unix_seconds>"
-  const tsEnd = indexOf(0x0a, pos);
-  const tsLine = decode(pos, tsEnd);
-  const timestamp = tsLine.startsWith('@') ? parseInt(tsLine.slice(1)) : null;
-  pos = tsEnd + 1;
+  if (version >= 8) {
+    // Metadata block: title\0[coordSys\0[separatorChar]]\n  (nul-byte separated, \n terminated)
+    const metaEnd = indexOf(0x0a, pos);
+    const metaBytes = bytes.subarray(pos, metaEnd);
+    const metaParts = splitOnNull(metaBytes);
+    title     = metaParts[0] ?? '';
+    coordSys  = metaParts[1] ?? '';
+    separator = metaParts[2]?.[0] ?? '.';
+    pos = metaEnd + 1;
 
-  // File flags byte
-  const fileFlags = bytes[pos++];
-  const hasExtendedElevation = !!(fileFlags & 0x80);
+    // Timestamp line: "@<unix_seconds>"
+    const tsEnd = indexOf(0x0a, pos);
+    const tsLine = decode(pos, tsEnd);
+    timestamp = tsLine.startsWith('@') ? parseInt(tsLine.slice(1)) : null;
+    pos = tsEnd + 1;
+
+    // File flags byte
+    const fileFlags = bytes[pos++];
+    hasExtendedElevation = !!(fileFlags & 0x80);
+  } else {
+    // v3–v7: title is a plain string (no nul fields), human-readable timestamp
+    const titleEnd = indexOf(0x0a, pos);
+    title = decode(pos, titleEnd);
+    pos = titleEnd + 1;
+
+    const tsEnd = indexOf(0x0a, pos);
+    pos = tsEnd + 1;
+    // No file flags byte for v3–v7
+  }
 
   // --- Item loop ---
 
@@ -91,9 +104,32 @@ export function parseSurvex3d(arrayBuffer) {
   const legs = [];
   const lrud = new Map();
 
+  function cvt(x, y, z) {
+    return { x: x / 100, y: z / 100, z: -y / 100 };
+  }
+
+  if (version >= 8) {
+    parseV8Items(bytes, pos, stations, legs, lrud, decode, cvt);
+  } else {
+    parseV3Items(bytes, pos, stations, legs, lrud, decode, cvt);
+  }
+
+  return {
+    stations,
+    legs,
+    lrud,
+    metadata: { title, coordSys, separator, timestamp, hasExtendedElevation, version },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// v8 item loop (original logic)
+// ---------------------------------------------------------------------------
+
+function parseV8Items(bytes, pos, stations, legs, lrud, decode, cvt) {
   let currentStyle = -1;
   let label = '';
-  let cx = 0, cy = 0, cz = 0; // current position in cm (Survex coords)
+  let cx = 0, cy = 0, cz = 0;
 
   function readInt32() {
     const v = (bytes[pos] | (bytes[pos + 1] << 8) | (bytes[pos + 2] << 16) | (bytes[pos + 3] << 24));
@@ -126,10 +162,6 @@ export function parseSurvex3d(arrayBuffer) {
     }
     if (del > 0) label = label.slice(0, -del);
     if (add > 0) { label += decode(pos, pos + add); pos += add; }
-  }
-
-  function cvt(x, y, z) {
-    return { x: x / 100, y: z / 100, z: -y / 100 };
   }
 
   while (pos < bytes.length) {
@@ -201,13 +233,141 @@ export function parseSurvex3d(arrayBuffer) {
 
     throw new Error(`Unknown item code 0x${code.toString(16).padStart(2, '0')} at byte offset ${pos - 1}`);
   }
+}
 
-  return {
-    stations,
-    legs,
-    lrud,
-    metadata: { title, coordSys, separator, timestamp, hasExtendedElevation, version },
-  };
+// ---------------------------------------------------------------------------
+// v3–v7 item loop
+// ---------------------------------------------------------------------------
+
+function parseV3Items(bytes, pos, stations, legs, lrud, decode, cvt) {
+  // Label buffer: maintained as a sliding prefix + appended suffix
+  const labelBuf = new Uint8Array(65536);
+  let labelLen = 0;
+
+  function readByte() { return bytes[pos++]; }
+
+  function readInt32() {
+    const v = (bytes[pos] | (bytes[pos+1]<<8) | (bytes[pos+2]<<16) | (bytes[pos+3]<<24));
+    pos += 4;
+    return v;
+  }
+
+  function readInt16() {
+    const v = bytes[pos] | (bytes[pos+1]<<8);
+    pos += 2;
+    return v < 0x8000 ? v : v - 0x10000;
+  }
+
+  function readV3Label() {
+    let len = readByte();
+    if (len === 0xfe) {
+      len = 0xfe + (bytes[pos] | (bytes[pos+1]<<8));
+      pos += 2;
+    } else if (len === 0xff) {
+      len = (bytes[pos] | (bytes[pos+1]<<8) | (bytes[pos+2]<<16) | (bytes[pos+3]<<24)) >>> 0;
+      pos += 4;
+    }
+    labelBuf.set(bytes.subarray(pos, pos + len), labelLen);
+    labelLen += len;
+    labelBuf[labelLen] = 0;
+    pos += len;
+  }
+
+  function getLabel() {
+    return decoder.decode(labelBuf.subarray(0, labelLen));
+  }
+
+  let cx = 0, cy = 0, cz = 0;
+
+  while (pos < bytes.length) {
+    const opt = readByte();
+    const top2 = opt >> 6;
+
+    if (top2 === 0) {
+      if (opt === 0) {
+        if (labelLen === 0) break;  // end of data
+        labelLen = 0;
+        continue;
+      }
+
+      if (opt < 15) {
+        // 1–14: trim opt dot-separated levels from the end of the current prefix
+        if (labelLen <= 17) throw new Error('Bad v3 format: label too short to trim level');
+        let c = labelLen - 17 - 1;
+        let n = opt;
+        while (labelBuf[c] !== 46 /* '.' */ || --n > 0) {
+          if (--c < 0) throw new Error('Bad v3 format: no dot found when trimming level');
+        }
+        labelLen = c + 1;
+        continue;
+      }
+
+      if (opt === 15) {  // MOVE: read absolute coords
+        cx = readInt32(); cy = readInt32(); cz = readInt32();
+        continue;
+      }
+
+      if (opt >= 0x10 && opt <= 0x1f) {  // trim (opt-15) chars
+        labelLen -= (opt - 15);
+        continue;
+      }
+
+      if (opt === 0x20) { readInt32(); continue; }               // single date (int32 unix)
+      if (opt === 0x21) { readInt32(); readInt32(); continue; }  // date range (2 × int32)
+      if (opt === 0x22) { for (let i = 0; i < 5; i++) readInt32(); continue; } // error info
+      if (opt === 0x23) { pos += 4; continue; }                 // date range long (2 × uint16)
+      if (opt === 0x24) { continue; }                            // no date
+
+      if (opt === 0x30 || opt === 0x31) {  // XSECT (int16 L,R,U,D)
+        readV3Label();
+        const name = getLabel();
+        const l = readInt16(), r = readInt16(), u = readInt16(), d = readInt16();
+        lrud.set(name, { l: l>0?l/100:0, r: r>0?r/100:0, u: u>0?u/100:0, d: d>0?d/100:0 });
+        continue;
+      }
+
+      if (opt === 0x32 || opt === 0x33) {  // XSECT (int32 L,R,U,D)
+        readV3Label();
+        const name = getLabel();
+        const l = readInt32(), r = readInt32(), u = readInt32(), d = readInt32();
+        lrud.set(name, { l: l>0?l/100:0, r: r>0?r/100:0, u: u>0?u/100:0, d: d>0?d/100:0 });
+        continue;
+      }
+
+      // 0x25–0x2f, 0x34–0x3f: unallocated, skip silently
+      continue;
+    }
+
+    if (top2 === 1) {  // LABEL (0x40–0x7f): read label + absolute coords
+      readV3Label();
+      const name = getLabel();
+      const x = readInt32(), y = readInt32(), z = readInt32();
+      const flags = opt & 0x3f;
+      if (!(flags & STN_ANONYMOUS)) {
+        const c = cvt(x, y, z);
+        stations.set(name, { x: c.x, y: c.y, z: c.z, flags });
+      }
+      continue;
+    }
+
+    if (top2 === 2) {  // LINE (0x80–0xbf): read label + absolute destination coords
+      readV3Label();
+      const x = readInt32(), y = readInt32(), z = readInt32();
+      const flags = opt & 0x3f;
+      const from = cvt(cx, cy, cz);
+      const to   = cvt(x, y, z);
+      legs.push({
+        fromX: from.x, fromY: from.y, fromZ: from.z,
+        toX:   to.x,   toY:   to.y,   toZ:   to.z,
+        flags, style: STYLE_NORMAL,
+      });
+      cx = x; cy = y; cz = z;
+      continue;
+    }
+
+    // top2 === 3 (0xc0–0xff): invalid in v3–v7
+    throw new Error(`Invalid v3 item code 0x${opt.toString(16)} at offset ${pos - 1}`);
+  }
 }
 
 function splitOnNull(bytes) {

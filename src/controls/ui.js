@@ -66,6 +66,15 @@ function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, pr
     if (obj) toolbar.appendChild(makeToggleRow(label, obj));
   }
 
+  if (scraps || tubes) {
+    const row = document.createElement('label');
+    row.className = 'sub-ctrl';
+    const cb = makeCheckbox(false);
+    cb.addEventListener('change', () => setDepthColor(cb.checked, scraps, tubes));
+    row.append(cb, ' Depth colour');
+    toolbar.appendChild(row);
+  }
+
   if (surfaces) {
     toolbar.appendChild(makeToggleRow('Terrain', surfaces));
     const ctrl = surfaces.userData?.controller;
@@ -106,6 +115,17 @@ function appendTerrainControls(toolbar, ctrl) {
     slider.addEventListener('change', () => ctrl.setStep(+slider.value));
     row.append('Downsample ', slider, ' ', val);
     toolbar.appendChild(row);
+  }
+}
+
+function setDepthColor(enabled, ...groups) {
+  for (const group of groups) {
+    if (!group) continue;
+    group.traverse(obj => {
+      if (!obj.isMesh) return;
+      obj.material.vertexColors = enabled;
+      obj.material.needsUpdate = true;
+    });
   }
 }
 
