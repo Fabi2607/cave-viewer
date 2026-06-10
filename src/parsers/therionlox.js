@@ -163,11 +163,22 @@ export function parseLox(arrayBuffer) {
     pos = chunkEnd;
   }
 
-  // Build survey name map: id → full dotted name
+  // Build survey name map: id → full dotted path (traverse parent chain)
+  const surveyById = new Map();
+  for (const s of surveys) surveyById.set(s.id, s);
+
   const surveyName = new Map();
-  for (const s of surveys) {
-    surveyName.set(s.id, s.name);
+  function buildSurveyPath(id) {
+    if (!id) return '';
+    if (surveyName.has(id)) return surveyName.get(id);
+    const s = surveyById.get(id);
+    if (!s) return '';
+    const parentPath = buildSurveyPath(s.parent);
+    const path = parentPath ? `${parentPath}.${s.name}` : s.name;
+    surveyName.set(id, path);
+    return path;
   }
+  for (const s of surveys) buildSurveyPath(s.id);
 
   // Build station map: full name → {x, y, z, flags}
   const stationMap = new Map();
