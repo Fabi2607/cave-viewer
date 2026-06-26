@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SURFACE_STEP_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
 
-export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, toggleOrtho, onOpenFile }) {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, toggleOrtho, onOpenFile, onMeasureToggle }) {
   const toolbar = document.createElement('div');
   toolbar.id = 'toolbar';
   document.body.appendChild(toolbar);
@@ -12,6 +12,16 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   projBtn.addEventListener('click', () => {
     const nowOrtho = toggleOrtho();
     projBtn.textContent = nowOrtho ? 'Ortho' : 'Persp';
+  });
+
+  const measureBtn = document.createElement('button');
+  measureBtn.id = 'proj-btn';
+  measureBtn.textContent = 'Measure';
+  measureBtn.addEventListener('click', () => {
+    if (onMeasureToggle) {
+      const nowActive = onMeasureToggle();
+      measureBtn.classList.toggle('active', nowActive);
+    }
   });
 
   let openBtn = null;
@@ -37,19 +47,27 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   if (openBtn) toolbar.appendChild(openBtn);
 
   createScaleBar(camera, controls);
-  createTooltip(camera, controls, renderer, getCamera, getStations, onStationClick);
+
+  const clickRef = { fn: onStationClick };
+  createTooltip(camera, controls, renderer, getCamera, getStations, clickRef);
 
   return {
     update(centerline, stations, scraps, surfaces, tubes) {
-      buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn);
+      buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn, measureBtn);
     },
     setProjLabel(isOrtho) {
       projBtn.textContent = isOrtho ? 'Ortho' : 'Persp';
     },
+    setMeasureActive(active) {
+      measureBtn.classList.toggle('active', active);
+    },
+    setClickHandler(fn) {
+      clickRef.fn = fn;
+    },
   };
 }
 
-function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn) {
+function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn, measureBtn) {
   toolbar.innerHTML = '';
 
   if (openBtn) toolbar.appendChild(openBtn);
@@ -81,6 +99,7 @@ function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, pr
     if (ctrl) appendTerrainControls(toolbar, ctrl);
   }
 
+  if (measureBtn) toolbar.appendChild(measureBtn);
   if (projBtn) toolbar.appendChild(projBtn);
 }
 
@@ -206,7 +225,7 @@ function createScaleBar(camera, controls) {
 // Station tooltip + click
 // ---------------------------------------------------------------------------
 
-function createTooltip(camera, controls, renderer, getCamera, getStations, onStationClick) {
+function createTooltip(camera, controls, renderer, getCamera, getStations, clickRef) {
   const el = document.createElement('div');
   el.id = 'tooltip';
   document.body.appendChild(el);
@@ -251,8 +270,8 @@ function createTooltip(camera, controls, renderer, getCamera, getStations, onSta
 
   renderer.domElement.addEventListener('click', (e) => {
     const hits = hitTest(e);
-    if (hits.length && onStationClick) {
-      onStationClick(hits[0].object.userData.stations[hits[0].index]);
+    if (hits.length && clickRef.fn) {
+      clickRef.fn(hits[0].object.userData.stations[hits[0].index]);
     }
   });
 }

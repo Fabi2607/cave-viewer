@@ -10,11 +10,14 @@ import { buildScraps } from './renderer/scraps.js';
 import { buildSurfaces } from './renderer/surfaces.js';
 import { buildTubes } from './renderer/tubes.js';
 import { createOrientationGizmo } from './renderer/orientationGizmo.js';
+import { createMeasureTool } from './controls/measure.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
 const { camera, controls, update: updateControls, setBoundingBox, setView, getActiveCamera, toggleOrtho } = createCamera(renderer, scene);
 const orientationGizmo = createOrientationGizmo(renderer, camera, controls);
+
+const measureTool = createMeasureTool(scene, getActiveCamera, renderer);
 
 let stationsRef = null;
 const ui = createUI({
@@ -24,6 +27,15 @@ const ui = createUI({
   onStationClick,
   toggleOrtho,
   onOpenFile: loadData,
+  onMeasureToggle() {
+    const nowActive = measureTool.toggle();
+    if (nowActive) {
+      ui.setClickHandler(st => measureTool.handleStationPick(st));
+    } else {
+      ui.setClickHandler(onStationClick);
+    }
+    return nowActive;
+  },
 });
 
 let currentCenterline = null;
@@ -64,6 +76,9 @@ function clearScene() {
     highlightMarker.geometry.dispose();
     highlightMarker = null;
   }
+  measureTool.deactivate();
+  ui.setMeasureActive(false);
+  ui.setClickHandler(onStationClick);
   stationsRef = null;
 }
 
@@ -162,9 +177,23 @@ function emit(msg) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.key.toUpperCase() !== 'O') return;
   if (e.target !== document.body && e.target.tagName !== 'CANVAS') return;
-  ui.setProjLabel(toggleOrtho());
+  if (e.key === 'Escape') {
+    if (measureTool.isActive()) {
+      measureTool.deactivate();
+      ui.setMeasureActive(false);
+      ui.setClickHandler(onStationClick);
+    }
+    return;
+  }
+  const key = e.key.toUpperCase();
+  if (key === 'O') { ui.setProjLabel(toggleOrtho()); return; }
+  if (key === 'M') {
+    const nowActive = measureTool.toggle();
+    ui.setMeasureActive(nowActive);
+    if (nowActive) ui.setClickHandler(st => measureTool.handleStationPick(st));
+    else ui.setClickHandler(onStationClick);
+  }
 });
 
 // Inbound postMessage API
@@ -192,5 +221,6 @@ function animate() {
   updateControls();
   renderer.render(scene, getActiveCamera());
   orientationGizmo.render();
+  measureTool.update();
 }
 animate();
