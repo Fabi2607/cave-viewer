@@ -77,12 +77,13 @@ function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, pr
   if (searchEl && stations) toolbar.appendChild(searchEl);
 
   const simpleLayers = [
-    { label: 'Survey',   obj: centerline?.getObjectByName('survey') },
-    { label: 'Splays',   obj: centerline?.getObjectByName('splays') },
-    { label: 'Surface',  obj: centerline?.getObjectByName('surface') },
-    { label: 'Stations', obj: stations },
-    { label: 'Scraps',   obj: scraps },
-    { label: 'Tubes',    obj: tubes },
+    { label: 'Survey',    obj: centerline?.getObjectByName('survey') },
+    { label: 'Splays',    obj: centerline?.getObjectByName('splays') },
+    { label: 'Surface',   obj: centerline?.getObjectByName('surface') },
+    { label: 'Stations',  obj: stations?.getObjectByName('regular') },
+    { label: 'Entrances', obj: stations?.getObjectByName('entrances') },
+    { label: 'Scraps',    obj: scraps },
+    { label: 'Tubes',     obj: tubes },
   ];
   for (const { label, obj } of simpleLayers) {
     if (obj) toolbar.appendChild(makeToggleRow(label, obj));
