@@ -11,6 +11,7 @@ import { buildSurfaces } from './renderer/surfaces.js';
 import { buildTubes } from './renderer/tubes.js';
 import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 import { createMeasureTool } from './controls/measure.js';
+import { createStationInfo } from './controls/stationInfo.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
@@ -18,6 +19,7 @@ const { camera, controls, update: updateControls, setBoundingBox, setView, getAc
 const orientationGizmo = createOrientationGizmo(renderer, camera, controls);
 
 const measureTool = createMeasureTool(scene, getActiveCamera, renderer);
+const stationInfo = createStationInfo(scene, getActiveCamera, renderer);
 
 let stationsRef = null;
 const ui = createUI({
@@ -25,11 +27,14 @@ const ui = createUI({
   getCamera: getActiveCamera,
   getStations: () => stationsRef,
   onStationClick,
+  onEmptyClick: () => stationInfo.clear(),
+  onHighlight: highlightStations,
   toggleOrtho,
   onOpenFile: loadData,
   onMeasureToggle() {
     const nowActive = measureTool.toggle();
     if (nowActive) {
+      stationInfo.clear();
       ui.setClickHandler(st => measureTool.handleStationPick(st));
     } else {
       ui.setClickHandler(onStationClick);
@@ -77,6 +82,7 @@ function clearScene() {
     highlightMarker = null;
   }
   measureTool.deactivate();
+  stationInfo.clear();
   ui.setMeasureActive(false);
   ui.setClickHandler(onStationClick);
   stationsRef = null;
@@ -127,7 +133,8 @@ function loadData(name, buffer) {
     const info = document.getElementById('info');
     if (info) {
       const surveyLegs = caveData.legs.filter(l => !(l.flags & 0x05)).length;
-      info.textContent = `${caveData.metadata.title} — ${caveData.stations.size} stations, ${surveyLegs} legs`;
+      const crs = caveData.metadata.coordSys ? ` — CRS ${caveData.metadata.coordSys}` : '';
+      info.textContent = `${caveData.metadata.title} — ${caveData.stations.size} stations, ${surveyLegs} legs${crs}`;
     }
 
     emit({ type: 'ready' });
@@ -136,34 +143,43 @@ function loadData(name, buffer) {
   }
 }
 
-function onStationClick({ name, x, y, z, depth }) {
+function onStationClick(st) {
+  stationInfo.show(st);
+  const { name, x, y, z, depth } = st;
   emit({ type: 'station-clicked', name, x, y, z, depth });
 }
 
-function highlightStation(stationName) {
+function highlightStations(names) {
   if (highlightMarker) {
     scene.remove(highlightMarker);
     highlightMarker.geometry.dispose();
+    highlightMarker.material.dispose();
     highlightMarker = null;
   }
-  if (!stationsRef) return;
+  if (!stationsRef || !names || names.length === 0) return;
 
-  const pointsObjs = [];
-  stationsRef.traverse(obj => { if (obj.isPoints && obj.userData.stations) pointsObjs.push(obj); });
+  const nameSet = names instanceof Set ? names : new Set(names);
+  const positions = [];
+  stationsRef.traverse(obj => {
+    if (!obj.isPoints || !obj.userData.stations) return;
+    const pos = obj.geometry.attributes.position;
+    obj.userData.stations.forEach((s, i) => {
+      if (nameSet.has(s.name)) positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    });
+  });
+  if (positions.length === 0) return;
 
-  for (const pts of pointsObjs) {
-    const idx = pts.userData.stations.findIndex(s => s.name === stationName);
-    if (idx === -1) continue;
-    const pos = pts.geometry.attributes.position;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(
-      [pos.getX(idx), pos.getY(idx), pos.getZ(idx)], 3
-    ));
-    highlightMarker = new THREE.Points(geo,
-      new THREE.PointsMaterial({ color: 0xffff00, size: 12, sizeAttenuation: false }));
-    scene.add(highlightMarker);
-    return;
-  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  highlightMarker = new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xffff00, size: 10, sizeAttenuation: false, depthTest: false,
+  }));
+  highlightMarker.renderOrder = 998;
+  scene.add(highlightMarker);
+}
+
+function highlightStation(stationName) {
+  highlightStations([stationName]);
 }
 
 function emit(msg) {
@@ -183,6 +199,8 @@ window.addEventListener('keydown', (e) => {
       measureTool.deactivate();
       ui.setMeasureActive(false);
       ui.setClickHandler(onStationClick);
+    } else {
+      stationInfo.clear();
     }
     return;
   }
@@ -191,8 +209,12 @@ window.addEventListener('keydown', (e) => {
   if (key === 'M') {
     const nowActive = measureTool.toggle();
     ui.setMeasureActive(nowActive);
-    if (nowActive) ui.setClickHandler(st => measureTool.handleStationPick(st));
-    else ui.setClickHandler(onStationClick);
+    if (nowActive) {
+      stationInfo.clear();
+      ui.setClickHandler(st => measureTool.handleStationPick(st));
+    } else {
+      ui.setClickHandler(onStationClick);
+    }
   }
 });
 
@@ -222,5 +244,6 @@ function animate() {
   renderer.render(scene, getActiveCamera());
   orientationGizmo.render();
   measureTool.update();
+  stationInfo.update();
 }
 animate();

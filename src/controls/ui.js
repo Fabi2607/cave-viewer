@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SURFACE_STEP_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
 
-export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, toggleOrtho, onOpenFile, onMeasureToggle }) {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, toggleOrtho, onOpenFile, onMeasureToggle }) {
   const toolbar = document.createElement('div');
   toolbar.id = 'toolbar';
   document.body.appendChild(toolbar);
@@ -49,11 +49,14 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   createScaleBar(camera, controls);
 
   const clickRef = { fn: onStationClick };
-  createTooltip(camera, controls, renderer, getCamera, getStations, clickRef);
+  createTooltip(camera, controls, renderer, getCamera, getStations, clickRef, onEmptyClick);
+
+  const search = createSearchBox(getStations, clickRef, onHighlight);
 
   return {
     update(centerline, stations, scraps, surfaces, tubes) {
-      buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn, measureBtn);
+      search.reset();
+      buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn, measureBtn, search.el);
     },
     setProjLabel(isOrtho) {
       projBtn.textContent = isOrtho ? 'Ortho' : 'Persp';
@@ -67,10 +70,11 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   };
 }
 
-function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn, measureBtn) {
+function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn, measureBtn, searchEl) {
   toolbar.innerHTML = '';
 
   if (openBtn) toolbar.appendChild(openBtn);
+  if (searchEl && stations) toolbar.appendChild(searchEl);
 
   const simpleLayers = [
     { label: 'Survey',   obj: centerline?.getObjectByName('survey') },
@@ -222,10 +226,123 @@ function createScaleBar(camera, controls) {
 }
 
 // ---------------------------------------------------------------------------
+// Station search
+// ---------------------------------------------------------------------------
+
+const SEARCH_MAX_RESULTS = 20;
+
+function createSearchBox(getStations, clickRef, onHighlight) {
+  const el = document.createElement('div');
+  el.id = 'search-box';
+
+  const input = document.createElement('input');
+  input.id = 'search-input';
+  input.type = 'text';
+  input.placeholder = 'Search stations…';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+
+  const list = document.createElement('div');
+  list.id = 'search-results';
+
+  el.append(input, list);
+
+  let matches = [];
+
+  function collectStations() {
+    const group = getStations();
+    if (!group) return [];
+    const all = [];
+    group.traverse(obj => {
+      if (obj.isPoints && obj.userData.stations) all.push(...obj.userData.stations);
+    });
+    return all;
+  }
+
+  function render() {
+    list.innerHTML = '';
+    if (matches.length === 0) {
+      list.style.display = 'none';
+      return;
+    }
+    const shown = matches.slice(0, SEARCH_MAX_RESULTS);
+    for (const st of shown) {
+      const item = document.createElement('div');
+      item.className = 'search-item';
+      item.textContent = `${st.name}  -${st.depth.toFixed(0)} m`;
+      item.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        select(st);
+      });
+      list.appendChild(item);
+    }
+    if (matches.length > SEARCH_MAX_RESULTS) {
+      const more = document.createElement('div');
+      more.className = 'search-more';
+      more.textContent = `…and ${matches.length - SEARCH_MAX_RESULTS} more`;
+      list.appendChild(more);
+    }
+    list.style.display = 'block';
+  }
+
+  function runQuery() {
+    const q = input.value.trim().toLowerCase();
+    if (!q) {
+      matches = [];
+      render();
+      if (onHighlight) onHighlight([]);
+      return;
+    }
+    const all = collectStations();
+    matches = all.filter(s => s.name.toLowerCase().includes(q));
+    render();
+    if (onHighlight) onHighlight(matches.map(s => s.name));
+  }
+
+  function select(st) {
+    if (clickRef.fn) clickRef.fn(st);
+    if (onHighlight) onHighlight([]);
+    matches = [];
+    list.style.display = 'none';
+    input.value = st.name;
+    input.blur();
+  }
+
+  input.addEventListener('input', runQuery);
+  input.addEventListener('focus', () => {
+    if (matches.length) list.style.display = 'block';
+  });
+  input.addEventListener('blur', () => {
+    setTimeout(() => { list.style.display = 'none'; }, 150);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      if (matches.length > 0) select(matches[0]);
+    } else if (e.key === 'Escape') {
+      input.value = '';
+      matches = [];
+      render();
+      if (onHighlight) onHighlight([]);
+      input.blur();
+    }
+  });
+
+  return {
+    el,
+    reset() {
+      input.value = '';
+      matches = [];
+      list.innerHTML = '';
+      list.style.display = 'none';
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Station tooltip + click
 // ---------------------------------------------------------------------------
 
-function createTooltip(camera, controls, renderer, getCamera, getStations, clickRef) {
+function createTooltip(camera, controls, renderer, getCamera, getStations, clickRef, onEmptyClick) {
   const el = document.createElement('div');
   el.id = 'tooltip';
   document.body.appendChild(el);
@@ -268,10 +385,17 @@ function createTooltip(camera, controls, renderer, getCamera, getStations, click
 
   renderer.domElement.addEventListener('mouseleave', () => { el.style.display = 'none'; });
 
+  let downX = 0, downY = 0;
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    downX = e.clientX; downY = e.clientY;
+  });
   renderer.domElement.addEventListener('click', (e) => {
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;
     const hits = hitTest(e);
-    if (hits.length && clickRef.fn) {
-      clickRef.fn(hits[0].object.userData.stations[hits[0].index]);
+    if (hits.length) {
+      if (clickRef.fn) clickRef.fn(hits[0].object.userData.stations[hits[0].index]);
+    } else if (onEmptyClick) {
+      onEmptyClick();
     }
   });
 }
