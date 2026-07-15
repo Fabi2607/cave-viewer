@@ -8,7 +8,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(__dirname, '../fixtures');
 
 function loadFixture(name) {
-  return readFileSync(join(fixtures, name)).buffer;
+  const buf = readFileSync(join(fixtures, name));
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
 }
 
 describe('Maulwurfstunnel_Seitengang.lox', () => {

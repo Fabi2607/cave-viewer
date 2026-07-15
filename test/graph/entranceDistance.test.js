@@ -53,8 +53,9 @@ describe('computeEntranceDistances', () => {
   });
 
   it('handles a real survey: entrances are 0, every distance >= depth-free lower bound', () => {
+    const buf = readFileSync(join(fixtures, 'Maulwurfstunnel_Seitengang.3d'));
     const { stations, legs } = parseSurvex3d(
-      readFileSync(join(fixtures, 'Maulwurfstunnel_Seitengang.3d')).buffer
+      buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
     );
     const d = computeEntranceDistances(stations, legs);
 
