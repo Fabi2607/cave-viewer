@@ -374,8 +374,9 @@ function createTooltip(camera, controls, renderer, getCamera, getStations, click
   renderer.domElement.addEventListener('mousemove', (e) => {
     const hits = hitTest(e);
     if (hits.length) {
-      const { name, depth } = hits[0].object.userData.stations[hits[0].index];
-      el.textContent = `${name}  -${depth.toFixed(0)} m`;
+      const { name, depth, entranceDistance } = hits[0].object.userData.stations[hits[0].index];
+      const distLabel = entranceDistance != null ? `  ${entranceDistance.toFixed(0)} m to entrance` : '';
+      el.textContent = `${name}  -${depth.toFixed(0)} m${distLabel}`;
       el.style.display = 'block';
       el.style.left = (e.clientX + 14) + 'px';
       el.style.top  = (e.clientY - 24) + 'px';

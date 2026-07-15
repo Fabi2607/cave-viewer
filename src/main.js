@@ -12,6 +12,7 @@ import { buildTubes } from './renderer/tubes.js';
 import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 import { createMeasureTool } from './controls/measure.js';
 import { createStationInfo } from './controls/stationInfo.js';
+import { computeEntranceDistances } from './graph/entranceDistance.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
@@ -106,8 +107,10 @@ function loadData(name, buffer) {
     for (const leg of caveData.legs) minY = Math.min(minY, leg.fromY, leg.toY);
     const depthRange = eY - minY;
 
+    const entranceDist = computeEntranceDistances(caveData.stations, caveData.legs);
+
     currentCenterline = buildCenterline(caveData.legs, eY);
-    currentStations   = buildStations(caveData.stations, eY);
+    currentStations   = buildStations(caveData.stations, eY, entranceDist);
     stationsRef = currentStations;
 
     scene.add(currentCenterline);
@@ -145,8 +148,8 @@ function loadData(name, buffer) {
 
 function onStationClick(st) {
   stationInfo.show(st);
-  const { name, x, y, z, depth } = st;
-  emit({ type: 'station-clicked', name, x, y, z, depth });
+  const { name, x, y, z, depth, entranceDistance } = st;
+  emit({ type: 'station-clicked', name, x, y, z, depth, entranceDistance });
 }
 
 function highlightStations(names) {

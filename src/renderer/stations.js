@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 
-export function buildStations(stations, entranceY) {
+export function buildStations(stations, entranceY, entranceDist = null) {
   const regPos = [], regData = [];
   const entPos = [], entData = [];
 
   for (const [name, st] of stations) {
     const isEntrance = (st.flags & 0x04) !== 0;
     const depth = Math.max(0, entranceY - st.y);
-    const record = { name, depth, x: st.x, y: st.y, z: st.z };
+    const entranceDistance = entranceDist?.get(name) ?? null;
+    const record = { name, depth, x: st.x, y: st.y, z: st.z, entranceDistance };
     if (isEntrance) {
       entPos.push(st.x, st.y, st.z);
       entData.push(record);
