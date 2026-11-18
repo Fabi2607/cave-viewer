@@ -196,8 +196,10 @@ export function parseLox(arrayBuffer) {
     if (sh.rawFlags & SHOT_SPLAY) continue;
     const from = stationById.get(sh.from);
     const to   = stationById.get(sh.to);
-    if (from) accumLRUD(lrud, from.name, sh.fL, sh.fR, sh.fU, sh.fD);
-    if (to)   accumLRUD(lrud, to.name,   sh.tL, sh.tR, sh.tU, sh.tD);
+    // Shot LRUDs are relative to the from→to direction of the shot
+    const dir = from && to ? [to.x - from.x, to.y - from.y, to.z - from.z] : null;
+    if (from) accumLRUD(lrud, from.name, sh.fL, sh.fR, sh.fU, sh.fD, dir);
+    if (to)   accumLRUD(lrud, to.name,   sh.tL, sh.tR, sh.tU, sh.tD, dir);
   }
 
   // Build legs from shots (skip NOT_VISIBLE which are internal LRUD arcs)
@@ -281,12 +283,20 @@ export function parseLox(arrayBuffer) {
   return { stations: stationMap, legs, lrud, scraps: scrapMeshes, surfaces: surfaceMeshes, surfaceBitmaps: surfaceBitmapData, metadata: { title } };
 }
 
-function accumLRUD(map, name, l, r, u, d) {
+function accumLRUD(map, name, l, r, u, d, dir) {
   if (!(l > 0 || r > 0 || u > 0 || d > 0)) return;
   const ex = map.get(name);
   if (!ex) {
-    map.set(name, { l, r, u, d });
+    const e = { l, r, u, d };
+    if (dir && dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2] > 1e-6) {
+      e.dirX = dir[0]; e.dirY = dir[1]; e.dirZ = dir[2];
+    }
+    map.set(name, e);
   } else {
-    map.set(name, { l: (ex.l + l) / 2, r: (ex.r + r) / 2, u: (ex.u + u) / 2, d: (ex.d + d) / 2 });
+    // Shots pointing the opposite way see left and right swapped
+    if (dir && ex.dirX !== undefined && dir[0] * ex.dirX + dir[1] * ex.dirY + dir[2] * ex.dirZ < 0) {
+      [l, r] = [r, l];
+    }
+    ex.l = (ex.l + l) / 2; ex.r = (ex.r + r) / 2; ex.u = (ex.u + u) / 2; ex.d = (ex.d + d) / 2;
   }
 }

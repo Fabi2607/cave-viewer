@@ -84,6 +84,7 @@ After completing any meaningful unit of work, follow these steps in order:
   - [x] Toggle visibility of corresponding Three.js objects
 - [x] **Scale bar**: calculate pixel-per-metre ratio from camera FOV and distance; draw a 2D overlay
 - [x] **Station labels**: on hover, show station name + depth in a tooltip (raycasting against a Points object)
+- [x] **Cave walls** (`src/renderer/walls.js`): opt-in "Walls" layer, built lazily on first enable. Per place in the cave, uses scraps → splays → LRUD → approximation (propagated along the survey graph); colour modes plain / depth / data source
 - [ ] **Minimap** (optional but recommended): small orthographic top-down view in a corner overlay
 
 **Exit criteria:** A seasoned caver can read the depth structure and navigate the survey.

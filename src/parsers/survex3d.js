@@ -108,11 +108,26 @@ export function parseSurvex3d(arrayBuffer) {
     return { x: x / 100, y: z / 100, z: -y / 100 };
   }
 
-  if (version >= 8) {
-    parseV8Items(bytes, pos, stations, legs, lrud, decode, cvt);
-  } else {
-    parseV3Items(bytes, pos, stations, legs, lrud, decode, cvt);
+  // XSECT items arrive in passage sequences (the last one carries an END flag).
+  // L/R are relative to the direction of travel along that passage, so we keep
+  // the sequence and derive a direction vector per entry once coords are known.
+  const passages = [];
+  let passage = [];
+  function addXsect(name, l, r, u, d, isEnd) {
+    const entry = { l: l > 0 ? l / 100 : 0, r: r > 0 ? r / 100 : 0, u: u > 0 ? u / 100 : 0, d: d > 0 ? d / 100 : 0, name };
+    lrud.set(name, entry);
+    passage.push(entry);
+    if (isEnd) { passages.push(passage); passage = []; }
   }
+
+  if (version >= 8) {
+    parseV8Items(bytes, pos, stations, legs, addXsect, decode, cvt);
+  } else {
+    parseV3Items(bytes, pos, stations, legs, addXsect, decode, cvt);
+  }
+  if (passage.length) passages.push(passage);
+  assignXsectDirections(passages, stations);
+  for (const e of lrud.values()) delete e.name;
 
   return {
     stations,
@@ -122,11 +137,26 @@ export function parseSurvex3d(arrayBuffer) {
   };
 }
 
+// Attach a travel-direction vector (dirX/Y/Z, Three.js space) to each XSECT
+// entry: previous → next station within its passage sequence.
+function assignXsectDirections(passages, stations) {
+  for (const seq of passages) {
+    for (let i = 0; i < seq.length; i++) {
+      const a = stations.get(seq[Math.max(0, i - 1)].name);
+      const b = stations.get(seq[Math.min(seq.length - 1, i + 1)].name);
+      if (!a || !b) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      if (dx * dx + dy * dy + dz * dz < 1e-6) continue;
+      seq[i].dirX = dx; seq[i].dirY = dy; seq[i].dirZ = dz;
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // v8 item loop (original logic)
 // ---------------------------------------------------------------------------
 
-function parseV8Items(bytes, pos, stations, legs, lrud, decode, cvt) {
+function parseV8Items(bytes, pos, stations, legs, addXsect, decode, cvt) {
   let currentStyle = -1;
   let label = '';
   let cx = 0, cy = 0, cz = 0;
@@ -194,12 +224,7 @@ function parseV8Items(bytes, pos, stations, legs, lrud, decode, cvt) {
       } else {
         l = readInt32(); r = readInt32(); u = readInt32(); d = readInt32();
       }
-      lrud.set(label, {
-        l: l > 0 ? l / 100 : 0,
-        r: r > 0 ? r / 100 : 0,
-        u: u > 0 ? u / 100 : 0,
-        d: d > 0 ? d / 100 : 0,
-      });
+      addXsect(label, l, r, u, d, (code & 0x01) !== 0);
       continue;
     }
 
@@ -239,7 +264,7 @@ function parseV8Items(bytes, pos, stations, legs, lrud, decode, cvt) {
 // v3–v7 item loop
 // ---------------------------------------------------------------------------
 
-function parseV3Items(bytes, pos, stations, legs, lrud, decode, cvt) {
+function parseV3Items(bytes, pos, stations, legs, addXsect, decode, cvt) {
   // Label buffer: maintained as a sliding prefix + appended suffix
   const labelBuf = new Uint8Array(65536);
   let labelLen = 0;
@@ -322,7 +347,7 @@ function parseV3Items(bytes, pos, stations, legs, lrud, decode, cvt) {
         readV3Label();
         const name = getLabel();
         const l = readInt16(), r = readInt16(), u = readInt16(), d = readInt16();
-        lrud.set(name, { l: l>0?l/100:0, r: r>0?r/100:0, u: u>0?u/100:0, d: d>0?d/100:0 });
+        addXsect(name, l, r, u, d, opt === 0x31);
         continue;
       }
 
@@ -330,7 +355,7 @@ function parseV3Items(bytes, pos, stations, legs, lrud, decode, cvt) {
         readV3Label();
         const name = getLabel();
         const l = readInt32(), r = readInt32(), u = readInt32(), d = readInt32();
-        lrud.set(name, { l: l>0?l/100:0, r: r>0?r/100:0, u: u>0?u/100:0, d: d>0?d/100:0 });
+        addXsect(name, l, r, u, d, opt === 0x33);
         continue;
       }
 

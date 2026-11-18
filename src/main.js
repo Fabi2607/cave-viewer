@@ -8,7 +8,7 @@ import { parseSurvex3d } from './parsers/survex3d.js';
 import { parseLox } from './parsers/therionlox.js';
 import { buildScraps } from './renderer/scraps.js';
 import { buildSurfaces } from './renderer/surfaces.js';
-import { buildTubes } from './renderer/tubes.js';
+import { buildWalls } from './renderer/walls.js';
 import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 import { createMeasureTool } from './controls/measure.js';
 import { createStationInfo } from './controls/stationInfo.js';
@@ -48,7 +48,8 @@ let currentCenterline = null;
 let currentStations = null;
 let currentScraps = null;
 let currentSurfaces = null;
-let currentTubes = null;
+let currentWalls = null;
+let wallsBuilder = null;
 let highlightMarker = null;
 
 function clearScene() {
@@ -72,11 +73,12 @@ function clearScene() {
     currentSurfaces.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     currentSurfaces = null;
   }
-  if (currentTubes) {
-    scene.remove(currentTubes);
-    currentTubes.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-    currentTubes = null;
+  if (currentWalls) {
+    scene.remove(currentWalls);
+    currentWalls.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    currentWalls = null;
   }
+  wallsBuilder = null;
   if (highlightMarker) {
     scene.remove(highlightMarker);
     highlightMarker.geometry.dispose();
@@ -126,12 +128,19 @@ function loadData(name, buffer) {
       scene.add(currentSurfaces);
     }
 
-    currentTubes = buildTubes(caveData.legs, caveData.lrud ?? null, caveData.stations, eY, depthRange);
-    if (currentTubes) scene.add(currentTubes);
+    // Walls are built lazily the first time the layer is switched on
+    const builder = () => {
+      if (!currentWalls && wallsBuilder === builder) {
+        currentWalls = buildWalls(caveData, eY, depthRange);
+        scene.add(currentWalls);
+      }
+      return currentWalls;
+    };
+    wallsBuilder = builder;
 
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
-    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, currentTubes);
+    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, caveData.legs.length ? builder : null);
 
     const info = document.getElementById('info');
     if (info) {
@@ -241,9 +250,20 @@ if (import.meta.env.DEV && window.self === window.top) {
     .catch(console.error);
 }
 
+// Camera-mounted light so wall relief stays readable from any angle
+const headlight = new THREE.DirectionalLight(0xffffff, 0);
+scene.add(headlight, headlight.target);
+
 function animate() {
   requestAnimationFrame(animate);
   updateControls();
+  if (currentWalls?.visible) {
+    headlight.intensity = 0.9;
+    headlight.position.copy(getActiveCamera().position);
+    headlight.target.position.copy(controls.target);
+  } else {
+    headlight.intensity = 0;
+  }
   renderer.render(scene, getActiveCamera());
   orientationGizmo.render();
   measureTool.update();

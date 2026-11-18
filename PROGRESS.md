@@ -197,3 +197,21 @@ Implemented the full host↔viewer communication contract (skipping Phase 5 to g
 **Demo page** (`public/demo.html`): served by both Vite dev server (`/demo.html`) and `npm run preview`. Has a file picker, fixture quick-load, view buttons, station highlight input, and a colour-coded event log (→ sent / ← received).
 
 Build: 545 kB; all 14 parser tests pass.
+
+## 2026-11-18 — Cave walls
+
+Replaced the old LRUD/splay "Tubes" layer (`tubes.js`) with a proper wall reconstruction in `src/renderer/walls.js`, exposed as an opt-in **Walls** toggle (off by default; computed on first enable).
+
+**Source priority, per location:**
+1. **Scraps** (.lox): scrap triangles are voxelised; a leg counts as scrap-covered when sample points along it are enclosed (axis rays hit scrap walls in ≥5 of 6 directions). Covered legs get no generated tube — the scrap mesh, rendered opaque with the same material, is the wall.
+2. **Splays**: projected into each station's cross-section plane (ignoring splays more than ~56° off-plane) and interpolated around a 16-segment ring. Gaps between splays > 135° are filled with the LRUD/approximate shape, scaled to meet the splays on both sides.
+3. **LRUD**: four-quadrant ellipse through the L/R/U/D points, with the station at its true position. L/R now respect travel direction: the .3d parser keeps XSECT passage sequences to derive a direction; the .lox parser stores the shot direction and swaps L/R when averaging opposing shots. On steep legs, U/D fade to the horizontal width (they measure shaft height, not section size) — without this, shafts grew large horizontal spikes.
+4. **Approximation**: stations without data get an inverse-distance blend of the two nearest data stations along the survey graph (2-label Dijkstra), fading to the cave-wide median over ~50 m.
+
+**Geometry:** degree-2 stations share one ring oriented along the bisector, so bends stay closed; junctions are closed with a convex hull of the incoming rings; dead ends get rounded caps (length from forward splays if any). Ring stitching handles mirrored frames (legs recorded backwards) and picks the least-twist rotation for shafts. A camera-mounted headlight is active while walls are visible.
+
+**Colour modes:** Plain, Depth, Data source (green scrap / blue splay / orange LRUD / red approx, per vertex), with a per-leg count legend.
+
+**Performance:** RDm_Walhalla.lox (100k scrap triangles, 4.5k legs) ~0.7 s; Riesending.lox ~0.3 s; voxel size scales with scrap area to bound memory (~1M voxels). Build runs on the main thread.
+
+Tests: `test/renderer/walls.test.js` (synthetic splay/LRUD/approx/junction cases + both fixtures).

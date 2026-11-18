@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SURFACE_STEP_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
+import { SOURCE_INFO } from '../renderer/walls.js';
 
 export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, toggleOrtho, onOpenFile, onMeasureToggle }) {
   const toolbar = document.createElement('div');
@@ -54,9 +55,10 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   const search = createSearchBox(getStations, clickRef, onHighlight);
 
   return {
-    update(centerline, stations, scraps, surfaces, tubes) {
+    // buildWalls: lazy () => THREE.Group, or null when there is nothing to build
+    update(centerline, stations, scraps, surfaces, buildWalls) {
       search.reset();
-      buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn, measureBtn, search.el);
+      buildToolbar(toolbar, centerline, stations, scraps, surfaces, buildWalls, projBtn, openBtn, measureBtn, search.el);
     },
     setProjLabel(isOrtho) {
       projBtn.textContent = isOrtho ? 'Ortho' : 'Persp';
@@ -70,7 +72,7 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   };
 }
 
-function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, projBtn, openBtn, measureBtn, searchEl) {
+function buildToolbar(toolbar, centerline, stations, scraps, surfaces, buildWalls, projBtn, openBtn, measureBtn, searchEl) {
   toolbar.innerHTML = '';
 
   if (openBtn) toolbar.appendChild(openBtn);
@@ -83,20 +85,21 @@ function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, pr
     { label: 'Stations',  obj: stations?.getObjectByName('regular') },
     { label: 'Entrances', obj: stations?.getObjectByName('entrances') },
     { label: 'Scraps',    obj: scraps },
-    { label: 'Tubes',     obj: tubes },
   ];
   for (const { label, obj } of simpleLayers) {
     if (obj) toolbar.appendChild(makeToggleRow(label, obj));
   }
 
-  if (scraps || tubes) {
+  if (scraps) {
     const row = document.createElement('label');
     row.className = 'sub-ctrl';
     const cb = makeCheckbox(false);
-    cb.addEventListener('change', () => setDepthColor(cb.checked, scraps, tubes));
+    cb.addEventListener('change', () => setDepthColor(cb.checked, scraps));
     row.append(cb, ' Depth colour');
     toolbar.appendChild(row);
   }
+
+  if (buildWalls) appendWallsControls(toolbar, buildWalls);
 
   if (surfaces) {
     toolbar.appendChild(makeToggleRow('Terrain', surfaces));
@@ -106,6 +109,74 @@ function buildToolbar(toolbar, centerline, stations, scraps, surfaces, tubes, pr
 
   if (measureBtn) toolbar.appendChild(measureBtn);
   if (projBtn) toolbar.appendChild(projBtn);
+}
+
+// Walls are off by default and only computed when first switched on
+function appendWallsControls(toolbar, buildWalls) {
+  const row = document.createElement('label');
+  const cb = makeCheckbox(false);
+  row.append(cb, ' Walls');
+  toolbar.appendChild(row);
+
+  const sub = makeSubRow();
+  sub.style.display = 'none';
+  const select = document.createElement('select');
+  for (const [value, text] of [['plain', 'Plain'], ['depth', 'Depth'], ['source', 'Data source']]) {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = text;
+    select.appendChild(opt);
+  }
+  sub.append('Colour ', select);
+  toolbar.appendChild(sub);
+
+  const legend = makeSubRow();
+  legend.className = 'sub-ctrl walls-legend';
+  legend.style.display = 'none';
+  toolbar.appendChild(legend);
+
+  let group = null;
+  const apply = () => {
+    group.userData.controller.setColorMode(select.value);
+    legend.style.display = select.value === 'source' ? '' : 'none';
+  };
+
+  cb.addEventListener('change', () => {
+    if (cb.checked && !group) {
+      cb.disabled = true;
+      row.lastChild.textContent = ' Walls (building…)';
+      // Yield so the label repaints before the (possibly slow) build
+      setTimeout(() => {
+        try {
+          group = buildWalls();
+        } finally {
+          cb.disabled = false;
+          row.lastChild.textContent = ' Walls';
+        }
+        if (!group) { cb.checked = false; return; }
+        const counts = group.userData.controller.legCounts;
+        legend.innerHTML = '';
+        SOURCE_INFO.forEach((s, i) => {
+          const item = document.createElement('span');
+          item.className = 'legend-item';
+          item.title = `${counts[i]} legs`;
+          const sw = document.createElement('span');
+          sw.className = 'legend-swatch';
+          sw.style.background = '#' + s.color.toString(16).padStart(6, '0');
+          item.append(sw, ` ${s.label} ${counts[i]}`);
+          legend.appendChild(item);
+        });
+        apply();
+        group.visible = true;
+        sub.style.display = '';
+      }, 20);
+      return;
+    }
+    if (group) group.visible = cb.checked;
+    sub.style.display = cb.checked ? '' : 'none';
+    legend.style.display = cb.checked && select.value === 'source' ? '' : 'none';
+  });
+  select.addEventListener('change', () => { if (group) apply(); });
 }
 
 function appendTerrainControls(toolbar, ctrl) {
