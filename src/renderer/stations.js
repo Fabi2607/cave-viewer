@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
-export function buildStations(stations, entranceY, entranceDist = null) {
+/** @param {Map<string, number>} depths  station name → depth in metres (computeStationDepths) */
+export function buildStations(stations, depths, entranceDist = null) {
   const regPos = [], regData = [];
   const entPos = [], entData = [];
 
   for (const [name, st] of stations) {
     const isEntrance = (st.flags & 0x04) !== 0;
-    const depth = Math.max(0, entranceY - st.y);
+    const depth = depths.get(name) ?? 0;
     const entranceDistance = entranceDist?.get(name) ?? null;
     const record = { name, depth, x: st.x, y: st.y, z: st.z, entranceDistance };
     if (isEntrance) {

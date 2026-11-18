@@ -14,6 +14,7 @@ import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 import { createMeasureTool } from './controls/measure.js';
 import { createStationInfo } from './controls/stationInfo.js';
 import { computeEntranceDistances } from './graph/entranceDistance.js';
+import { computeStationDepths } from './graph/stationDepth.js';
 
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
@@ -117,7 +118,9 @@ function loadData(name, buffer) {
     const entranceDist = computeEntranceDistances(caveData.stations, caveData.legs);
 
     currentCenterline = buildCenterline(caveData.legs, eY);
-    currentStations   = buildStations(caveData.stations, eY, entranceDist);
+    // Depth below the highest station of each station's own cave system
+    const depths = computeStationDepths(caveData.stations, caveData.legs);
+    currentStations   = buildStations(caveData.stations, depths, entranceDist);
     stationsRef = currentStations;
 
     scene.add(currentCenterline);

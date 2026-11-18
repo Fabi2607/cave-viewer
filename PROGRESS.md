@@ -252,3 +252,16 @@ The toolbar is now a single panel (`#toolbar`):
 - **Station search:** a search icon and a floating results dropdown. The depth is in its own column, and long names are shortened at the front so the station number stays visible.
 - **Styling:** shared CSS custom properties, a system UI font, and a translucent blurred background. The bottom info bar now matches the panel. The panel scrolls when it is taller than the viewport.
 - Removed the duplicate `id="proj-btn"` buttons.
+
+## 2026-11-18 — Station depth per cave system
+
+Station depth (tooltip, search, station info, `station-clicked`) is now measured from the **highest station connected to it**, not from the highest entrance in the whole file. The calculation is in `src/graph/stationDepth.js` (`computeStationDepths`, union-find on position-keyed nodes):
+- Systems are joined only by underground legs. Surface legs are ignored, so surface surveys don't merge separate caves or move the reference up to a surface point.
+- The reference is the system's highest station that has an underground leg. It can lie above the entrance, e.g. an aven.
+- A splay end gets the system of the station it was shot from, but never raises the reference.
+- A station with no underground leg has depth 0.
+
+Untersberg.lox (20.7k stations, 27 ms): the Riesending maximum is now 1151 m (previously 1197 m, measured from the 1889 m entrance of another system). pegel_horrer is now 620 m (previously 935 m).
+
+Unchanged: the depth *colouring* (centerline, scraps, walls) still uses one file-wide altitude scale.
+
