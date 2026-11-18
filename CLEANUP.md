@@ -44,17 +44,17 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Effect:** constant CPU, GPU and battery use, all the more in VS Code, where the plugin keeps hidden tabs alive (`retainContextWhenHidden`).
   - **Fix:** draw only when the camera, a layer, the walls or the window size change. The camera's smooth slow-down needs frames after each move until it settles.
 
-- [ ] **7. Coordinates lose precision at real map scale.**
+- [x] **7. Coordinates lose precision at real map scale.** *Fixed 2026-11-18: `recenter()` in `src/parsers/index.js` shifts horizontal coordinates to a rounded local origin right after parsing.*
   - **Problem:** survey lines, stations, scraps and markers use absolute coordinates in 32-bit floats.
   - **Effect:** a 3 cm step at Untersberg and Walhalla coordinates (about 425 km), and about 0.5 m at UTM northings (about 5,300 km). That is enough for visible jitter and gaps.
   - **Fix:** the walls already work relative to a local origin. Apply one origin offset to the whole scene at load. Station records keep the real coordinates for display.
 
-- [ ] **8. Loading another file leaks GPU memory.**
+- [x] **8. Loading another file leaks GPU memory.** *Fixed 2026-11-18: `disposeObject()`; texture count stays level across reloads (before: +1 per reload).*
   - **Problem:** `clearScene()` frees geometry, but not the materials of the survey lines, stations and scraps, and not the terrain textures (`CanvasTexture` in `surfaces.js`).
   - **Effect:** each reload of a file with terrain keeps the decoded images in GPU memory.
   - **Fix:** dispose materials and their textures as well.
 
-- [ ] **6b. The orientation gizmo's background disc doesn't face the camera.** *Found 2026-11-18 while testing item 6.*
+- [x] **6b. The orientation gizmo's background disc doesn't face the camera.** *Fixed 2026-11-18.* *Found 2026-11-18 while testing item 6.*
   - **Problem:** the disc in `orientationGizmo.js` is fixed at z = −2 in the gizmo scene, but the gizmo camera follows the main camera's direction.
   - **Effect:** after rotating the view, the disc is seen at an angle and shrinks to a sliver. This already happened before item 6.
   - **Fix:** turn the disc toward the gizmo camera on every render.

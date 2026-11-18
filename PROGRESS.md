@@ -320,3 +320,11 @@ The continuous `requestAnimationFrame` loop is replaced by `requestRender()` / `
 **Measured** in headless Chromium with Walhalla, using real input events: 0 frames while idle for 2 s, frames during a drag that stop after settling, and a frame each for a wheel zoom, a layer toggle, a resize and the walls finishing their build. Dev builds expose `window.__viewer.stats.frames` and `requestRender`.
 
 Found while testing: the orientation gizmo's background disc doesn't face the camera (CLEANUP 6b, pre-existing).
+
+## 2026-11-18 — Local origin, GPU memory, gizmo disc (CLEANUP items 7, 8, 6b)
+
+- **Coordinate precision (7):** `parseCaveFile()` now calls `recenter()`. It shifts all horizontal coordinates (stations, legs, scraps, terrain grids and bitmaps) by a local origin rounded to 100 m and stores it as `caveData.origin = { e, n }`. Altitude is not shifted, so depth colours and the altitude legend are unchanged. The `.lox` parser keeps scrap points as Float64 until the shift. Scene coordinates are now within a few km, so Float32 keeps sub-mm precision (before: 3 cm steps at Gauss-Krüger coordinates, ~0.5 m at UTM northings).
+  - Station records carry the real `east`/`north` for display, and `station-clicked` sends real coordinates as before.
+  - Checked in the browser: the card for `riesending.hauptzug.29` shows the same E/N as before (423793.1 / 284499.6), and terrain, scraps and survey lines stay aligned.
+- **GPU memory (8):** new `src/renderer/dispose.js` (`disposeObject`) frees geometries, materials and their textures. It's used by `clearScene()`, the search highlight, and the click and measure markers, which previously leaked a material per click. The terrain controller gets `dispose()` for a texture kept while texturing is off. Untersberg reloaded twice: textures stay at 4 (before: 4 → 5 → 6).
+- **Gizmo disc (6b):** the background disc now faces the gizmo camera, so it stays a full disc after rotating.

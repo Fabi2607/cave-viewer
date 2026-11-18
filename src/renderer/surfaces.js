@@ -72,6 +72,11 @@ export function buildSurfaces(surfaces, surfaceBitmaps = [], onChange = () => {}
       }
     },
 
+    // Textures kept while texturing is off aren't on any material; free them here
+    dispose() {
+      for (const item of items) item.savedMap?.dispose();
+    },
+
     setStep(step) {
       for (const item of items) {
         const built = sampleGrid(item.rawSurface, step);

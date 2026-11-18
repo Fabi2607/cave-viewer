@@ -23,7 +23,6 @@ export function createOrientationGizmo(renderer, mainCamera, controls) {
     depthTest: false,
   });
   const bg = new THREE.Mesh(bgGeo, bgMat);
-  bg.position.z = -2;
   bg.renderOrder = -1;
   gScene.add(bg);
 
@@ -70,6 +69,9 @@ export function createOrientationGizmo(renderer, mainCamera, controls) {
     gCamera.position.copy(_dir).multiplyScalar(5);
     gCamera.up.copy(mainCamera.up);
     gCamera.lookAt(0, 0, 0);
+    // Keep the background disc facing the camera, behind the axes
+    bg.quaternion.copy(gCamera.quaternion);
+    bg.position.copy(_dir).multiplyScalar(-2);
 
     // setViewport/setScissor expect logical (CSS) pixels — clientWidth already accounts for DPR
     const w = renderer.domElement.clientWidth;

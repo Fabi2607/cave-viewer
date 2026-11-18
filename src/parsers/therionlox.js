@@ -250,7 +250,8 @@ export function parseLox(arrayBuffer) {
     const aOffset = sc.anglesPtr.position;
     const db = sc.dataBytes;
 
-    const positions = new Float32Array(sc.numPoints * 3);
+    // Float64 here: recenter() shifts to a local origin before the GPU's Float32
+    const positions = new Float64Array(sc.numPoints * 3);
     for (let i = 0; i < sc.numPoints; i++) {
       const base = pOffset + i * 24;   // 3 × float64
       const east = new DataView(db.buffer, db.byteOffset + base,     8).getFloat64(0, true);

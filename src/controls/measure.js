@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeObject } from '../renderer/dispose.js';
 
 export function createMeasureTool(scene, getCamera, renderer) {
   let active = false;
@@ -11,12 +12,12 @@ export function createMeasureTool(scene, getCamera, renderer) {
   function clearVisuals() {
     if (markerGroup) {
       scene.remove(markerGroup);
-      markerGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+      disposeObject(markerGroup);
       markerGroup = null;
     }
     if (measureLine) {
       scene.remove(measureLine);
-      measureLine.geometry.dispose();
+      disposeObject(measureLine);
       measureLine = null;
     }
     if (labelEl) {
@@ -37,7 +38,7 @@ export function createMeasureTool(scene, getCamera, renderer) {
   }
 
   function drawLine(a, b) {
-    if (measureLine) { scene.remove(measureLine); measureLine.geometry.dispose(); }
+    if (measureLine) { scene.remove(measureLine); disposeObject(measureLine); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([a.x, a.y, a.z, b.x, b.y, b.z], 3));
     measureLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xff8800, depthTest: false }));

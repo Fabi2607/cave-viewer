@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeObject } from '../renderer/dispose.js';
 
 /**
  * Fill a station card (shared by the hover tooltip and the pinned click label):
@@ -19,8 +20,8 @@ export function fillStationCard(el, st) {
   };
   row('Depth', `${st.depth.toFixed(1)} m`);
   if (st.entranceDistance != null) row('To entrance', `${Math.round(st.entranceDistance).toLocaleString()} m`);
-  // Survey convention: East = +x, North = -z, Altitude = +y
-  row('E / N', `${st.x.toFixed(1)} / ${(-st.z).toFixed(1)}`);
+  // Real map coordinates (scene x/z are relative to the local origin)
+  row('E / N', `${(st.east ?? st.x).toFixed(1)} / ${(st.north ?? -st.z).toFixed(1)}`);
   row('Altitude', `${st.y.toFixed(1)} m`);
   el.append(name, grid);
 }
@@ -34,7 +35,7 @@ export function createStationInfo(scene, getCamera, renderer) {
   function clear() {
     if (markerGroup) {
       scene.remove(markerGroup);
-      markerGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+      disposeObject(markerGroup);
       markerGroup = null;
     }
     if (labelEl) labelEl.style.display = 'none';

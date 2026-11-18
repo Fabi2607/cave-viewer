@@ -15,6 +15,7 @@ import { createStationInfo } from './controls/stationInfo.js';
 import { computeEntranceDistances } from './graph/entranceDistance.js';
 import { computeStationDepths } from './graph/stationDepth.js';
 import { buildStationGraph } from './graph/stationGraph.js';
+import { disposeObject } from './renderer/dispose.js';
 
 // VS Code allows acquireVsCodeApi() only once per webview; later calls throw
 const vscodeApi = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
@@ -66,37 +67,18 @@ let wallsJob = null;
 let highlightMarker = null;
 
 function clearScene() {
-  if (currentCenterline) {
-    scene.remove(currentCenterline);
-    currentCenterline.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-    currentCenterline = null;
+  for (const obj of [currentCenterline, currentStations, currentScraps, currentSurfaces, currentWalls]) {
+    if (!obj) continue;
+    scene.remove(obj);
+    disposeObject(obj);
   }
-  if (currentStations) {
-    scene.remove(currentStations);
-    currentStations.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-    currentStations = null;
-  }
-  if (currentScraps) {
-    scene.remove(currentScraps);
-    currentScraps.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-    currentScraps = null;
-  }
-  if (currentSurfaces) {
-    scene.remove(currentSurfaces);
-    currentSurfaces.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-    currentSurfaces = null;
-  }
-  if (currentWalls) {
-    scene.remove(currentWalls);
-    currentWalls.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-    currentWalls = null;
-  }
+  currentCenterline = currentStations = currentScraps = currentSurfaces = currentWalls = null;
   wallsBuilder = null;
   wallsJob?.cancel();
   wallsJob = null;
   if (highlightMarker) {
     scene.remove(highlightMarker);
-    highlightMarker.geometry.dispose();
+    disposeObject(highlightMarker);
     highlightMarker = null;
   }
   measureTool.deactivate();
@@ -136,7 +118,7 @@ function loadData(name, buffer) {
     currentCenterline = buildCenterline(caveData.legs, eY);
     // Depth below the highest station of each station's own cave system
     const depths = computeStationDepths(caveData.stations, caveData.legs, graph);
-    currentStations   = buildStations(caveData.stations, depths, entranceDist);
+    currentStations   = buildStations(caveData.stations, depths, entranceDist, caveData.origin);
     stationsRef = currentStations;
 
     scene.add(currentCenterline);
@@ -213,15 +195,15 @@ function reportLoadError(name, err, keptPrevious) {
 
 function onStationClick(st) {
   stationInfo.show(st);
-  const { name, x, y, z, depth, entranceDistance } = st;
-  emit({ type: 'station-clicked', name, x, y, z, depth, entranceDistance });
+  // Real coordinates in the viewer's axes (x = East, y = altitude, z = -North)
+  const { name, y, east, north, depth, entranceDistance } = st;
+  emit({ type: 'station-clicked', name, x: east, y, z: -north, depth, entranceDistance });
 }
 
 function highlightStations(names) {
   if (highlightMarker) {
     scene.remove(highlightMarker);
-    highlightMarker.geometry.dispose();
-    highlightMarker.material.dispose();
+    disposeObject(highlightMarker);
     highlightMarker = null;
   }
   if (!stationsRef || !names || names.length === 0) return;
@@ -295,7 +277,7 @@ window.addEventListener('message', (e) => {
 emit({ type: 'webview-ready' });
 
 // Dev-only debug handle (used by automated visual checks)
-if (import.meta.env.DEV) window.__viewer = { scene, controls, getActiveCamera, getWalls: () => currentWalls, requestRender, stats: renderStats };
+if (import.meta.env.DEV) window.__viewer = { scene, renderer, controls, getActiveCamera, getWalls: () => currentWalls, requestRender, stats: renderStats };
 
 // Dev: auto-load fixture only when running standalone (not embedded in an iframe)
 if (import.meta.env.DEV && window.self === window.top) {

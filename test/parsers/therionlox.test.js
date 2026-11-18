@@ -76,7 +76,7 @@ describe('Maulwurfstunnel_Seitengang.lox', () => {
     expect(Array.isArray(result.scraps)).toBe(true);
     expect(result.scraps.length).toBeGreaterThan(0);
     for (const sc of result.scraps) {
-      expect(sc.positions).toBeInstanceOf(Float32Array);
+      expect(sc.positions).toBeInstanceOf(Float64Array);
       expect(sc.indices).toBeInstanceOf(Uint32Array);
       expect(sc.positions.length).toBeGreaterThan(0);
       expect(sc.indices.length).toBeGreaterThan(0);

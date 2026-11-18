@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 
-/** @param {Map<string, number>} depths  station name → depth in metres (computeStationDepths) */
-export function buildStations(stations, depths, entranceDist = null) {
+/**
+ * @param {Map<string, number>} depths  station name → depth in metres (computeStationDepths)
+ * @param {{e:number,n:number}} origin  local origin (caveData.origin); records keep
+ *   scene coordinates in x/y/z and real map coordinates in east/north
+ */
+export function buildStations(stations, depths, entranceDist = null, origin = { e: 0, n: 0 }) {
   const regPos = [], regData = [];
   const entPos = [], entData = [];
 
@@ -9,7 +13,7 @@ export function buildStations(stations, depths, entranceDist = null) {
     const isEntrance = (st.flags & 0x04) !== 0;
     const depth = depths.get(name) ?? 0;
     const entranceDistance = entranceDist?.get(name) ?? null;
-    const record = { name, depth, x: st.x, y: st.y, z: st.z, entranceDistance };
+    const record = { name, depth, x: st.x, y: st.y, z: st.z, east: origin.e + st.x, north: origin.n - st.z, entranceDistance };
     if (isEntrance) {
       entPos.push(st.x, st.y, st.z);
       entData.push(record);
