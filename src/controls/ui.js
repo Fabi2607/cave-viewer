@@ -2,34 +2,54 @@ import * as THREE from 'three';
 import { SURFACE_STEP_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
 import { SOURCE_INFO } from '../renderer/walls.js';
 
-export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, toggleOrtho, onOpenFile, onMeasureToggle }) {
-  const toolbar = document.createElement('div');
-  toolbar.id = 'toolbar';
-  document.body.appendChild(toolbar);
+const COLLAPSED_KEY = 'cave-viewer.panel-collapsed';
 
-  const projBtn = document.createElement('button');
-  projBtn.id = 'proj-btn';
-  projBtn.textContent = 'Persp';
-  projBtn.addEventListener('click', () => {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, toggleOrtho, setView, onOpenFile, onMeasureToggle }) {
+  // Panel: header (title + collapse) and a body rebuilt on every file load
+  const panel = el('div', { id: 'toolbar' });
+  const header = el('div', { className: 'panel-header' });
+  const title = el('span', { className: 'panel-title', textContent: 'Cave Viewer' });
+  const collapseBtn = el('button', { className: 'icon-btn', title: 'Collapse menu' });
+  collapseBtn.setAttribute('aria-label', 'Collapse menu');
+  header.append(title, collapseBtn);
+  const body = el('div', { className: 'panel-body' });
+  panel.append(header, body);
+  document.body.appendChild(panel);
+
+  const setCollapsed = (collapsed) => {
+    panel.classList.toggle('collapsed', collapsed);
+    collapseBtn.textContent = collapsed ? '▸' : '▾';
+    collapseBtn.title = collapsed ? 'Expand menu' : 'Collapse menu';
+    collapseBtn.setAttribute('aria-expanded', String(!collapsed));
+    try { localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : ''); } catch { /* storage unavailable */ }
+  };
+  let initialCollapsed = false;
+  try { initialCollapsed = localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { /* storage unavailable */ }
+  setCollapsed(initialCollapsed);
+  header.addEventListener('click', () => setCollapsed(!panel.classList.contains('collapsed')));
+
+  // Projection: segmented Persp | Ortho
+  const projSeg = makeSegmented([['persp', 'Persp'], ['ortho', 'Ortho']], 'persp', (value) => {
     const nowOrtho = toggleOrtho();
-    projBtn.textContent = nowOrtho ? 'Ortho' : 'Persp';
+    if ((value === 'ortho') !== nowOrtho) projSeg.set(nowOrtho ? 'ortho' : 'persp');
   });
+  projSeg.el.title = 'Projection (O)';
 
-  const measureBtn = document.createElement('button');
-  measureBtn.id = 'proj-btn';
-  measureBtn.textContent = 'Measure';
+  const measureBtn = makeButton('Measure', 'M', 'Measure distance between two stations (M)');
+  measureBtn.classList.add('wide');
   measureBtn.addEventListener('click', () => {
-    if (onMeasureToggle) {
-      const nowActive = onMeasureToggle();
-      measureBtn.classList.toggle('active', nowActive);
-    }
+    if (onMeasureToggle) measureBtn.classList.toggle('active', onMeasureToggle());
   });
 
-  let openBtn = null;
+  const viewBtns = [['plan', 'Plan', 'P'], ['elevation', 'Elevation', 'E'], ['reset', 'Fit', 'R']].map(([view, label, key]) => {
+    const b = makeButton(label, key, `${label === 'Fit' ? 'Fit cave to view' : label + ' view'} (${key})`);
+    b.addEventListener('click', () => setView?.(view));
+    return b;
+  });
+
+  let fileRow = null;
   if (onOpenFile && typeof acquireVsCodeApi === 'undefined') {
-    const fileInput = document.createElement('input');
-    fileInput.type = 'file';
-    fileInput.accept = '.3d,.lox';
+    const fileInput = el('input', { type: 'file', accept: '.3d,.lox' });
     fileInput.style.display = 'none';
     document.body.appendChild(fileInput);
     fileInput.addEventListener('change', () => {
@@ -38,14 +58,15 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
       file.arrayBuffer().then(buf => onOpenFile(file.name, buf));
       fileInput.value = '';
     });
-
-    openBtn = document.createElement('button');
-    openBtn.id = 'proj-btn';
-    openBtn.textContent = 'Open…';
+    const openBtn = makeButton('Open file…', null, 'Open a .3d or .lox file');
+    openBtn.classList.add('wide', 'primary');
     openBtn.addEventListener('click', () => fileInput.click());
+    fileRow = el('div', { className: 'btn-row' });
+    fileRow.append(openBtn);
   }
 
-  if (openBtn) toolbar.appendChild(openBtn);
+  // Before a file is loaded the body holds just the open button
+  if (fileRow) body.append(fileRow);
 
   createScaleBar(camera, controls);
 
@@ -56,12 +77,13 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
 
   return {
     // buildWalls: lazy async () => THREE.Group (null if superseded), or null when there is nothing to build
-    update(centerline, stations, scraps, surfaces, buildWalls) {
+    update(centerline, stations, scraps, surfaces, buildWalls, name) {
       search.reset();
-      buildToolbar(toolbar, centerline, stations, scraps, surfaces, buildWalls, projBtn, openBtn, measureBtn, search.el);
+      if (name) { title.textContent = name; title.title = name; }
+      buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl: stations ? search.el : null, viewBtns, projSeg, measureBtn });
     },
     setProjLabel(isOrtho) {
-      projBtn.textContent = isOrtho ? 'Ortho' : 'Persp';
+      projSeg.set(isOrtho ? 'ortho' : 'persp');
     },
     setMeasureActive(active) {
       measureBtn.classList.toggle('active', active);
@@ -72,147 +94,130 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   };
 }
 
-function buildToolbar(toolbar, centerline, stations, scraps, surfaces, buildWalls, projBtn, openBtn, measureBtn, searchEl) {
-  toolbar.innerHTML = '';
+function buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl, viewBtns, projSeg, measureBtn }) {
+  body.innerHTML = '';
 
-  if (openBtn) toolbar.appendChild(openBtn);
-  if (searchEl && stations) toolbar.appendChild(searchEl);
+  if (fileRow) body.append(fileRow);
+  if (searchEl) body.append(searchEl);
 
+  // View
+  const view = makeSection('View');
+  const viewRow = el('div', { className: 'btn-row' });
+  viewRow.append(...viewBtns);
+  const toolRow = el('div', { className: 'btn-row' });
+  toolRow.append(projSeg.el, measureBtn);
+  view.append(viewRow, toolRow);
+  body.append(view);
+
+  // Layers
+  const layers = makeSection('Layers');
   const simpleLayers = [
-    { label: 'Survey',    obj: centerline?.getObjectByName('survey') },
-    { label: 'Splays',    obj: centerline?.getObjectByName('splays') },
-    { label: 'Surface',   obj: centerline?.getObjectByName('surface') },
-    { label: 'Stations',  obj: stations?.getObjectByName('regular') },
-    { label: 'Entrances', obj: stations?.getObjectByName('entrances') },
-    { label: 'Scraps',    obj: scraps },
+    ['Survey',    centerline?.getObjectByName('survey')],
+    ['Splays',    centerline?.getObjectByName('splays')],
+    ['Surface',   centerline?.getObjectByName('surface')],
+    ['Stations',  stations?.getObjectByName('regular')],
+    ['Entrances', stations?.getObjectByName('entrances')],
   ];
-  for (const { label, obj } of simpleLayers) {
-    if (obj) toolbar.appendChild(makeToggleRow(label, obj));
+  for (const [label, obj] of simpleLayers) {
+    if (obj) layers.append(makeLayerToggle(label, obj).row);
   }
-
   if (scraps) {
-    const row = document.createElement('label');
-    row.className = 'sub-ctrl';
-    const cb = makeCheckbox(false);
-    cb.addEventListener('change', () => setDepthColor(cb.checked, scraps));
-    row.append(cb, ' Depth colour');
-    toolbar.appendChild(row);
+    const { row, sub } = makeLayerToggle('Scraps', scraps);
+    sub.append(makeSwitchRow('Depth colour', false, on => setDepthColor(on, scraps)));
+    layers.append(row, sub);
   }
-
-  if (buildWalls) appendWallsControls(toolbar, buildWalls);
+  if (buildWalls) appendWallsControls(layers, buildWalls);
+  body.append(layers);
 
   if (surfaces) {
-    toolbar.appendChild(makeToggleRow('Terrain', surfaces));
+    const terrain = makeSection('Terrain');
+    const { row, sub } = makeLayerToggle('Terrain', surfaces);
     const ctrl = surfaces.userData?.controller;
-    if (ctrl) appendTerrainControls(toolbar, ctrl);
+    if (ctrl) appendTerrainControls(sub, ctrl);
+    terrain.append(row, sub);
+    body.append(terrain);
   }
-
-  if (measureBtn) toolbar.appendChild(measureBtn);
-  if (projBtn) toolbar.appendChild(projBtn);
 }
 
 // Walls are off by default and only computed when first switched on
-function appendWallsControls(toolbar, buildWalls) {
-  const row = document.createElement('label');
-  const cb = makeCheckbox(false);
-  row.append(cb, ' Walls');
-  toolbar.appendChild(row);
+function appendWallsControls(parent, buildWalls) {
+  const row = makeSwitchRow('Walls', false, () => onToggle());
+  const cb = row.querySelector('input');
+  const status = el('span', { className: 'row-status' });
+  row.firstChild.after(status);
 
-  const sub = makeSubRow();
-  sub.style.display = 'none';
-  const select = document.createElement('select');
-  for (const [value, text] of [['plain', 'Plain'], ['depth', 'Depth'], ['source', 'Data source']]) {
-    const opt = document.createElement('option');
-    opt.value = value;
-    opt.textContent = text;
-    select.appendChild(opt);
-  }
-  sub.append('Colour ', select);
-  toolbar.appendChild(sub);
-
-  const legend = makeSubRow();
-  legend.className = 'sub-ctrl walls-legend';
-  legend.style.display = 'none';
-  toolbar.appendChild(legend);
+  const sub = el('div', { className: 'sub-ctrls' });
+  sub.hidden = true;
+  const colour = makeSegmented([['plain', 'Plain'], ['depth', 'Depth'], ['source', 'Source']], 'plain', () => {
+    group?.userData.controller.setColorMode(colour.value());
+    showState();
+  });
+  colour.el.title = 'Wall colour: plain rock, depth, or the data each wall was built from';
+  const colourRow = el('div', { className: 'ctrl-row' });
+  colourRow.append(el('span', { className: 'ctrl-label', textContent: 'Colour' }), colour.el);
+  const legend = el('div', { className: 'walls-legend' });
+  sub.append(colourRow, legend);
+  parent.append(row, sub);
 
   let group = null;
   let building = false;
   const showState = () => {
     if (group) group.visible = cb.checked;
-    sub.style.display = cb.checked && group ? '' : 'none';
-    legend.style.display = cb.checked && group && select.value === 'source' ? '' : 'none';
+    sub.hidden = !(cb.checked && group);
+    legend.hidden = colour.value() !== 'source';
   };
 
-  cb.addEventListener('change', async () => {
-    if (cb.checked && !group && !building) {
-      // Computed in a worker; the toggle stays usable meanwhile
-      building = true;
-      row.lastChild.textContent = ' Walls (building…)';
-      try {
-        group = await buildWalls();
-      } catch (err) {
-        console.error('Wall build failed:', err);
-      } finally {
-        building = false;
-        row.lastChild.textContent = ' Walls';
-      }
-      if (!group) { cb.checked = false; showState(); return; }
-      const counts = group.userData.controller.legCounts;
-      legend.innerHTML = '';
-      SOURCE_INFO.forEach((s, i) => {
-        const item = document.createElement('span');
-        item.className = 'legend-item';
-        item.title = `${counts[i]} legs`;
-        const sw = document.createElement('span');
-        sw.className = 'legend-swatch';
-        sw.style.background = '#' + s.color.toString(16).padStart(6, '0');
-        item.append(sw, ` ${s.label} ${counts[i]}`);
-        legend.appendChild(item);
-      });
-      group.userData.controller.setColorMode(select.value);
-      showState();
-      return;
+  async function onToggle() {
+    if (!(cb.checked && !group && !building)) { showState(); return; }
+    // Computed in a worker; the toggle stays usable meanwhile
+    building = true;
+    status.textContent = 'building…';
+    row.classList.add('busy');
+    try {
+      group = await buildWalls();
+    } catch (err) {
+      console.error('Wall build failed:', err);
+    } finally {
+      building = false;
+      status.textContent = '';
+      row.classList.remove('busy');
     }
+    if (!group) { cb.checked = false; showState(); return; }
+    const counts = group.userData.controller.legCounts;
+    legend.innerHTML = '';
+    SOURCE_INFO.forEach((s, i) => {
+      const item = el('div', { className: 'legend-item', title: `${counts[i]} legs built from ${s.label.toLowerCase()} data` });
+      const sw = el('span', { className: 'legend-swatch' });
+      sw.style.background = '#' + s.color.toString(16).padStart(6, '0');
+      item.append(sw, el('span', { textContent: s.label }), el('span', { className: 'legend-count', textContent: counts[i].toLocaleString() }));
+      legend.append(item);
+    });
+    group.userData.controller.setColorMode(colour.value());
     showState();
-  });
-  select.addEventListener('change', () => {
-    if (!group) return;
-    group.userData.controller.setColorMode(select.value);
-    showState();
-  });
+  }
 }
 
-function appendTerrainControls(toolbar, ctrl) {
-  if (ctrl.hasBitmaps) {
-    const row = makeSubRow();
-    const cb  = makeCheckbox(true);
-    cb.addEventListener('change', () => ctrl.setTextured(cb.checked));
-    row.append(cb, ' Texture');
-    toolbar.appendChild(row);
-  }
+function appendTerrainControls(parent, ctrl) {
+  if (ctrl.hasBitmaps) parent.append(makeSwitchRow('Texture', true, on => ctrl.setTextured(on)));
 
-  // Opacity slider
   {
-    const row    = makeSubRow();
     const slider = makeRange(0.1, 1.0, 0.05, SURFACE_OPACITY);
     const val    = makeValSpan(Math.round(SURFACE_OPACITY * 100) + '%');
     slider.addEventListener('input', () => {
       ctrl.setOpacity(+slider.value);
       val.textContent = Math.round(+slider.value * 100) + '%';
     });
-    row.append('Opacity ', slider, ' ', val);
-    toolbar.appendChild(row);
+    parent.append(makeCtrlRow('Opacity', slider, val));
   }
 
   // Downsample slider: 1x = full resolution, 8x = 1/8 resolution
   {
-    const row    = makeSubRow();
     const slider = makeRange(1, 8, 1, SURFACE_STEP_DEFAULT);
     const val    = makeValSpan(SURFACE_STEP_DEFAULT + 'x');
     slider.addEventListener('input',  () => { val.textContent = slider.value + 'x'; });
     slider.addEventListener('change', () => ctrl.setStep(+slider.value));
-    row.append('Downsample ', slider, ' ', val);
-    toolbar.appendChild(row);
+    parent.append(makeCtrlRow('Detail', slider, val));
+    slider.title = 'Downsample terrain: 1x = full resolution';
   }
 }
 
@@ -231,42 +236,79 @@ function setDepthColor(enabled, ...groups) {
 // DOM helpers
 // ---------------------------------------------------------------------------
 
-function makeToggleRow(label, obj) {
-  const row = document.createElement('label');
-  const cb  = makeCheckbox(true);
-  cb.addEventListener('change', () => { obj.visible = cb.checked; });
-  row.append(cb, ' ', label);
+function el(tag, props = {}) {
+  return Object.assign(document.createElement(tag), props);
+}
+
+function makeSection(title) {
+  const s = el('section', { className: 'panel-section' });
+  s.append(el('h3', { textContent: title }));
+  return s;
+}
+
+function makeButton(label, key, title) {
+  const b = el('button', { className: 'btn', title: title ?? '' });
+  b.append(el('span', { textContent: label }));
+  if (key) b.append(el('kbd', { textContent: key }));
+  return b;
+}
+
+/** Label + switch row; the label text is the row's first child. */
+function makeSwitchRow(label, checked, onChange) {
+  const row = el('label', { className: 'switch-row' });
+  const cb = el('input', { type: 'checkbox', className: 'switch', checked });
+  cb.addEventListener('change', () => onChange(cb.checked));
+  row.append(el('span', { className: 'row-label', textContent: label }), cb);
   return row;
 }
 
-function makeSubRow() {
-  const div = document.createElement('div');
-  div.className = 'sub-ctrl';
-  return div;
+/** Visibility switch for a scene object, plus a container for its sub-controls (hidden while off). */
+function makeLayerToggle(label, obj) {
+  const sub = el('div', { className: 'sub-ctrls' });
+  const row = makeSwitchRow(label, obj.visible !== false, on => {
+    obj.visible = on;
+    sub.hidden = !on;
+  });
+  sub.hidden = obj.visible === false;
+  return { row, sub };
 }
 
-function makeCheckbox(checked) {
-  const cb = document.createElement('input');
-  cb.type = 'checkbox';
-  cb.checked = checked;
-  return cb;
+function makeSegmented(options, initial, onChange) {
+  const wrap = el('div', { className: 'segmented', role: 'group' });
+  let current = initial;
+  const buttons = options.map(([value, text]) => {
+    const b = el('button', { textContent: text });
+    b.addEventListener('click', () => {
+      if (value === current) return;
+      set(value);
+      onChange(value);
+    });
+    wrap.append(b);
+    return [value, b];
+  });
+  function set(value) {
+    current = value;
+    for (const [v, b] of buttons) {
+      b.classList.toggle('active', v === value);
+      b.setAttribute('aria-pressed', String(v === value));
+    }
+  }
+  set(initial);
+  return { el: wrap, set, value: () => current };
+}
+
+function makeCtrlRow(label, ...controls) {
+  const row = el('div', { className: 'ctrl-row' });
+  row.append(el('span', { className: 'ctrl-label', textContent: label }), ...controls);
+  return row;
 }
 
 function makeRange(min, max, step, value) {
-  const r = document.createElement('input');
-  r.type  = 'range';
-  r.min   = min;
-  r.max   = max;
-  r.step  = step;
-  r.value = value;
-  return r;
+  return el('input', { type: 'range', min, max, step, value });
 }
 
 function makeValSpan(text) {
-  const s = document.createElement('span');
-  s.className = 'ctrl-val';
-  s.textContent = text;
-  return s;
+  return el('span', { className: 'ctrl-val', textContent: text });
 }
 
 // ---------------------------------------------------------------------------
@@ -344,7 +386,14 @@ function createSearchBox(getStations, clickRef, onHighlight) {
     for (const st of shown) {
       const item = document.createElement('div');
       item.className = 'search-item';
-      item.textContent = `${st.name}  -${st.depth.toFixed(0)} m`;
+      item.title = st.name;
+      const nameEl = document.createElement('span');
+      nameEl.className = 'search-name';
+      nameEl.textContent = '\u200e' + st.name + '\u200e'; // LRM keeps punctuation in place under rtl (which ellipsizes the prefix)
+      const depthEl = document.createElement('span');
+      depthEl.className = 'search-depth';
+      depthEl.textContent = `−${st.depth.toFixed(0)} m`;
+      item.append(nameEl, depthEl);
       item.addEventListener('mousedown', (e) => {
         e.preventDefault();
         select(st);

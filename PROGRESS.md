@@ -241,3 +241,14 @@ Tests: `test/renderer/walls.test.js` (synthetic splay/LRUD/approx/junction cases
 **Remaining:** Therion scraps are separate closed pieces, so seams and blocky steps between neighbouring scraps are still visible. Small dark seams can appear where tubes intersect.
 
 Dev-only: `window.__viewer` (scene, controls, camera, walls) for automated visual checks.
+
+## 2026-11-18 — Menu redesign
+
+The toolbar is now a single panel (`#toolbar`):
+- **Header:** the loaded file name and a collapse button. The collapsed state is remembered in `localStorage`; reads and writes are wrapped in try/catch.
+- **View section:** Plan / Elevation / Fit buttons with their shortcut keys (`kbd`), a Persp | Ortho segmented control and a Measure button (orange while active). The separate `#hints` box is gone, since the keys now appear on the buttons. `createUI` takes `setView`.
+- **Layers section:** toggle switches instead of checkboxes. Sub-controls (scrap depth colour, walls colour and legend, terrain texture, opacity and detail) sit in an indented group that is hidden while the parent layer is off.
+- **Walls:** the colour picker is a segmented Plain | Depth | Source control. The legend shows right-aligned leg counts. While walls are building, a spinner shows next to the switch.
+- **Station search:** a search icon and a floating results dropdown. The depth is in its own column, and long names are shortened at the front so the station number stays visible.
+- **Styling:** shared CSS custom properties, a system UI font, and a translucent blurred background. The bottom info bar now matches the panel. The panel scrolls when it is taller than the viewport.
+- Removed the duplicate `id="proj-btn"` buttons.

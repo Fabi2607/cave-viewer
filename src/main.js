@@ -32,6 +32,7 @@ const ui = createUI({
   onEmptyClick: () => stationInfo.clear(),
   onHighlight: highlightStations,
   toggleOrtho,
+  setView,
   onOpenFile: loadData,
   onMeasureToggle() {
     const nowActive = measureTool.toggle();
@@ -160,7 +161,7 @@ function loadData(name, buffer) {
 
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
-    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, caveData.legs.length ? builder : null);
+    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, caveData.legs.length ? builder : null, name);
 
     const info = document.getElementById('info');
     if (info) {
