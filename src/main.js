@@ -234,6 +234,15 @@ function highlightStation(stationName) {
 // only the data-free 'webview-ready' handshake is broadcast.
 let hostOrigin = null;
 
+// Is this message from the page that embeds us?
+// In a VS Code webview, VS Code's injected script sets `window.parent = window`,
+// so the host frame that delivers messages can't be compared by reference; it
+// shares this document's origin (VS Code posts with targetOrigin = its own
+// origin), so accept same-origin messages there. Elsewhere, require the parent.
+function isFromHost(e) {
+  return vscodeApi ? e.origin === window.origin : e.source === window.parent;
+}
+
 function emit(msg) {
   if (vscodeApi) { vscodeApi.postMessage(msg); return; }
   if (window.parent === window) { window.postMessage(msg, '/'); return; }   // standalone: same origin only
@@ -324,7 +333,7 @@ window.addEventListener('keydown', (e) => {
 
 // Inbound postMessage API
 window.addEventListener('message', (e) => {
-  if (e.source !== window.parent) return;   // not from the embedding page
+  if (!isFromHost(e)) return;   // not from the embedding page
   const msg = e.data;
   if (!msg || typeof msg.type !== 'string') return;
   // An opaque-origin parent (sandboxed) can't be targeted by origin; it's still the parent window

@@ -415,3 +415,12 @@ The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented
 - **Checked:**
   - **Altitude mode unchanged:** scraps and walls are identical to before; survey lines differ by ≤ 2.4e-7, because colours now come from the Float32 positions that are drawn.
   - **Browser:** first switch to Depth on Untersberg with walls 456 ms, switching back 1 ms (cached); the choice persists across reloads. Elevation view of Riesending and Pegel-Horrer shows Pegel-Horrer recoloured relative to its own top.
+
+## 2026-11-18 — Fix: VS Code webview couldn't load files (regression from CLEANUP item 14)
+
+- **Bug:** since the host-message sender check (`f6fe649`), the VS Code extension's 3D viewer stayed empty. VS Code's injected webview script sets `window.parent = window` (and `window.top`), so `e.source !== window.parent` rejected every message from VS Code's host frame, including `load-file`. No error was shown.
+- **Fix:** `isFromHost(e)` in `main.js`. With `acquireVsCodeApi` present, accept messages from this document's own origin: VS Code's host frame shares it and posts with `targetOrigin` set to its own origin. Elsewhere the `e.source === window.parent` check is unchanged.
+- **Checked** in headless Chromium with a copy of VS Code's frame structure (host frame posting via `contentWindow.postMessage(msg, window.origin, transfer)`, plus the `window.parent = window` override):
+  - before the fix the message is dropped, after it RDm_Walhalla.lox loads (4589 stations, 4486 legs);
+  - a cross-origin sibling frame posting `load-file` is still ignored (no load, no `load-error`).
+
