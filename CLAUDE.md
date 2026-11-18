@@ -97,7 +97,8 @@ src/
   - `station-clicked { name, x, y, z, depth, entranceDistance }`: real coordinates in viewer axes, z = −North
   - `load-error { message }`
 - **In VS Code:** `acquireVsCodeApi()` may be called only **once**. Use the `vscodeApi` instance in `main.js`. Embedded in VS Code, the webview CSP must allow `worker-src blob:` for the walls worker.
-- **Elsewhere:** messages go to `window.parent` with target `'*'`, and inbound origins aren't checked yet (CLEANUP item 14).
+- **Who may send:** only the embedding page may drive the viewer. Inbound messages whose `e.source` isn't `window.parent` are ignored; in VS Code and standalone that check passes as well.
+- **Where replies go:** to the host origin learned from the first accepted message. Before that, only the data-free `webview-ready` handshake goes to `'*'`. Standalone, messages are posted to the window itself (same origin only).
 
 ## Development workflow
 

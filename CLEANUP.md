@@ -88,7 +88,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Node version:** use Node 22; Vite 8 needs 20.19+.
   - **Prerequisite:** a Forgejo runner enabled for this repo.
 
-- [ ] **14. Restrict messages to and from the host.**
+- [x] **14. Restrict messages to and from the host.** *Fixed 2026-11-18: sender check plus replies to the host origin only.*
   - **Problem:** the viewer sends to `'*'` and accepts messages without checking their origin.
   - **Effect:** fine in VS Code. If the viewer is embedded elsewhere (the Nextcloud plan), it should check the parent page's origin.
 

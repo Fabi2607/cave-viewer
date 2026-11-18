@@ -390,3 +390,12 @@ The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented
   - `lox-info.mjs`: `.lox` diagnostics
 - The Riesending.3d test group stays local-only: the file is real survey data and git-ignored. Documented in `test/parsers/survex3d.test.js`.
 - CI deferred: CLEANUP 13b.
+
+## 2026-11-18 — Host messaging restricted (CLEANUP item 14)
+
+- **Inbound:** messages are accepted only from `window.parent`. VS Code delivers extension messages from its webview host frame via `contentWindow.postMessage`, so it passes the check, as do standalone same-window posts.
+- **Outbound (outside VS Code):** replies go to the host origin learned from the first accepted message. Before that, only the data-free `webview-ready` handshake is sent to `'*'`. An opaque-origin (sandboxed) parent falls back to `'*'`, which is still only the parent window. Standalone posts go to the window itself with target `'/'`.
+- **Checked:**
+  - **Host page test:** the viewer embedded from another origin received a file and sent back `webview-ready`, `ready` and `station-clicked`.
+  - **Sibling frame:** a frame trying to load a different survey into the viewer succeeded with the old code (4,535-station Riesending replaced Walhalla) and is ignored now.
+  - **Other checks:** the fake VS Code API test and the standalone shortcut test still pass.

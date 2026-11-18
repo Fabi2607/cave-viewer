@@ -215,9 +215,18 @@ function highlightStation(stationName) {
   highlightStations([stationName]);
 }
 
+// Host messaging. Only the embedding page may drive the viewer (in VS Code
+// that is its webview host frame; standalone, this window itself). Replies go
+// only to that page's origin, learned from its first accepted message, so
+// station names and coordinates never go to an unknown page. Before that,
+// only the data-free 'webview-ready' handshake is broadcast.
+let hostOrigin = null;
+
 function emit(msg) {
-  if (vscodeApi) vscodeApi.postMessage(msg);
-  else window.parent.postMessage(msg, '*');
+  if (vscodeApi) { vscodeApi.postMessage(msg); return; }
+  if (window.parent === window) { window.postMessage(msg, '/'); return; }   // standalone: same origin only
+  if (hostOrigin) window.parent.postMessage(msg, hostOrigin);
+  else if (msg.type === 'webview-ready') window.parent.postMessage(msg, '*');
 }
 
 // ---------------------------------------------------------------------------
@@ -279,8 +288,11 @@ window.addEventListener('keydown', (e) => {
 
 // Inbound postMessage API
 window.addEventListener('message', (e) => {
+  if (e.source !== window.parent) return;   // not from the embedding page
   const msg = e.data;
   if (!msg || typeof msg.type !== 'string') return;
+  // An opaque-origin parent (sandboxed) can't be targeted by origin; it's still the parent window
+  if (window.parent !== window) hostOrigin = e.origin && e.origin !== 'null' ? e.origin : '*';
   switch (msg.type) {
     case 'load-file':         loadData(msg.name, msg.data); break;
     case 'set-view':          setView(msg.view); break;
