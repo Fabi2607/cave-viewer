@@ -9,6 +9,7 @@ import { parseLox } from './parsers/therionlox.js';
 import { buildScraps } from './renderer/scraps.js';
 import { buildSurfaces } from './renderer/surfaces.js';
 import { buildWalls } from './renderer/walls.js';
+import { computeWallsAsync } from './renderer/wallsClient.js';
 import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 import { createMeasureTool } from './controls/measure.js';
 import { createStationInfo } from './controls/stationInfo.js';
@@ -50,6 +51,7 @@ let currentScraps = null;
 let currentSurfaces = null;
 let currentWalls = null;
 let wallsBuilder = null;
+let wallsJob = null;
 let highlightMarker = null;
 
 function clearScene() {
@@ -79,6 +81,8 @@ function clearScene() {
     currentWalls = null;
   }
   wallsBuilder = null;
+  wallsJob?.cancel();
+  wallsJob = null;
   if (highlightMarker) {
     scene.remove(highlightMarker);
     highlightMarker.geometry.dispose();
@@ -129,9 +133,25 @@ function loadData(name, buffer) {
     }
 
     // Walls are built lazily the first time the layer is switched on
-    const builder = () => {
-      if (!currentWalls && wallsBuilder === builder) {
-        currentWalls = buildWalls(caveData, eY, depthRange);
+    // and are computed in a web worker. Resolves to null if another file
+    // was loaded in the meantime.
+    const builder = async () => {
+      if (wallsBuilder !== builder) return null;
+      if (currentWalls) return currentWalls;
+      if (!wallsJob) wallsJob = computeWallsAsync(caveData);
+      const job = wallsJob;
+      let result;
+      try {
+        result = await job.promise;
+      } catch (err) {
+        if (wallsBuilder !== builder) return null; // cancelled by a reload
+        throw err;
+      } finally {
+        if (wallsJob === job) wallsJob = null;
+      }
+      if (wallsBuilder !== builder) return null;
+      if (!currentWalls) {
+        currentWalls = buildWalls(caveData, eY, depthRange, result);
         scene.add(currentWalls);
       }
       return currentWalls;

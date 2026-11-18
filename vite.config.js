@@ -37,6 +37,7 @@ export default defineConfig(({ command }) => ({
     },
     assetsInlineLimit: 100000,
     cssCodeSplit: false,
-    chunkSizeWarningLimit: 600,
+    // three.js (~510 kB) + inlined walls worker (~110 kB, carries its own three subset)
+    chunkSizeWarningLimit: 750,
   },
 }));

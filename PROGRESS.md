@@ -215,3 +215,12 @@ Replaced the old LRUD/splay "Tubes" layer (`tubes.js`) with a proper wall recons
 **Performance:** RDm_Walhalla.lox (100k scrap triangles, 4.5k legs) ~0.7 s; Riesending.lox ~0.3 s; voxel size scales with scrap area to bound memory (~1M voxels). Build runs on the main thread.
 
 Tests: `test/renderer/walls.test.js` (synthetic splay/LRUD/approx/junction cases + both fixtures).
+
+## 2026-11-18 — Walls build in a web worker
+
+- Split `walls.js` into `wallsGeometry.js` (pure `computeWalls`) and `walls.js` (Three.js mesh/material). `walls.worker.js` runs `computeWalls` and transfers the typed arrays back.
+- `wallsClient.js` (`computeWallsAsync`) owns one lazily started worker, inlined via Vite `?worker&inline` so `dist/` stays a single script. The worker signals `ready`. If construction throws, an `error` fires, or there's no `ready` within 5 s, all jobs fall back to the main thread (logged once). Cancelling a job, as `clearScene()` does on reload, terminates the busy worker and restarts it.
+- UI: the Walls toggle stays usable during the build; a result that arrives after another file was loaded is discarded.
+- Measured on RDm_Walhalla.lox (headless Chromium, built bundle): the longest frame stall drops from 417 ms (main thread) to 100 ms (worker). The remainder is mesh assembly, normals and GPU upload on the main thread.
+- **CSP:** with the VSCode webview CSP (`script-src ${cspSource}`, no `worker-src`), `blob:` workers are blocked, so the fallback is used. Adding `worker-src blob:` to the CSP in `therion-vscode-plugin/src/CaveViewerEditorProvider.ts` enables the worker there. Verified the fallback with an equivalent CSP.
+- The bundle grows by ~110 kB (+33 kB gzip): the worker carries its own Three.js subset (`Vector3`/`ConvexHull` pull in Matrix4, Quaternion, …). `chunkSizeWarningLimit` raised to 750 kB.

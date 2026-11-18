@@ -38,7 +38,7 @@ src/
 
 - **Coordinate system**: Survex is left-handed, Z-up. Convert to Three.js right-handed Y-up at parse time inside the parser, not the renderer.
 - **Geometry**: Use `THREE.BufferGeometry` everywhere. Surveys can have 100k+ legs — avoid per-frame allocations.
-- **Bundle**: Vite 8 with `rolldownOptions.output.codeSplitting: false`. Three.js minified is ~510 kB; the warning limit is set to 600 kB intentionally.
+- **Bundle**: Vite 8 with `rolldownOptions.output.codeSplitting: false`. Three.js minified is ~510 kB; the walls web worker is inlined (`?worker&inline`, ~110 kB incl. its own three subset), so the warning limit is 750 kB. Wall computation falls back to the main thread when the host CSP blocks `blob:` workers.
 - **Parser data contract**: Parsers return a normalized `CaveData` object: `{ stations: Map, legs: [], metadata }`. Both `.3d` and `.lox` parsers must conform to this schema.
 - **postMessage API** (Phase 6 target):
   - Host→Viewer: `load-file { name, data: ArrayBuffer }`, `set-view 'plan'|'elevation'|'reset'`, `highlight-station stationName`

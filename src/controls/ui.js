@@ -55,7 +55,7 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   const search = createSearchBox(getStations, clickRef, onHighlight);
 
   return {
-    // buildWalls: lazy () => THREE.Group, or null when there is nothing to build
+    // buildWalls: lazy async () => THREE.Group (null if superseded), or null when there is nothing to build
     update(centerline, stations, scraps, surfaces, buildWalls) {
       search.reset();
       buildToolbar(toolbar, centerline, stations, scraps, surfaces, buildWalls, projBtn, openBtn, measureBtn, search.el);
@@ -136,47 +136,50 @@ function appendWallsControls(toolbar, buildWalls) {
   toolbar.appendChild(legend);
 
   let group = null;
-  const apply = () => {
-    group.userData.controller.setColorMode(select.value);
-    legend.style.display = select.value === 'source' ? '' : 'none';
+  let building = false;
+  const showState = () => {
+    if (group) group.visible = cb.checked;
+    sub.style.display = cb.checked && group ? '' : 'none';
+    legend.style.display = cb.checked && group && select.value === 'source' ? '' : 'none';
   };
 
-  cb.addEventListener('change', () => {
-    if (cb.checked && !group) {
-      cb.disabled = true;
+  cb.addEventListener('change', async () => {
+    if (cb.checked && !group && !building) {
+      // Computed in a worker; the toggle stays usable meanwhile
+      building = true;
       row.lastChild.textContent = ' Walls (building…)';
-      // Yield so the label repaints before the (possibly slow) build
-      setTimeout(() => {
-        try {
-          group = buildWalls();
-        } finally {
-          cb.disabled = false;
-          row.lastChild.textContent = ' Walls';
-        }
-        if (!group) { cb.checked = false; return; }
-        const counts = group.userData.controller.legCounts;
-        legend.innerHTML = '';
-        SOURCE_INFO.forEach((s, i) => {
-          const item = document.createElement('span');
-          item.className = 'legend-item';
-          item.title = `${counts[i]} legs`;
-          const sw = document.createElement('span');
-          sw.className = 'legend-swatch';
-          sw.style.background = '#' + s.color.toString(16).padStart(6, '0');
-          item.append(sw, ` ${s.label} ${counts[i]}`);
-          legend.appendChild(item);
-        });
-        apply();
-        group.visible = true;
-        sub.style.display = '';
-      }, 20);
+      try {
+        group = await buildWalls();
+      } catch (err) {
+        console.error('Wall build failed:', err);
+      } finally {
+        building = false;
+        row.lastChild.textContent = ' Walls';
+      }
+      if (!group) { cb.checked = false; showState(); return; }
+      const counts = group.userData.controller.legCounts;
+      legend.innerHTML = '';
+      SOURCE_INFO.forEach((s, i) => {
+        const item = document.createElement('span');
+        item.className = 'legend-item';
+        item.title = `${counts[i]} legs`;
+        const sw = document.createElement('span');
+        sw.className = 'legend-swatch';
+        sw.style.background = '#' + s.color.toString(16).padStart(6, '0');
+        item.append(sw, ` ${s.label} ${counts[i]}`);
+        legend.appendChild(item);
+      });
+      group.userData.controller.setColorMode(select.value);
+      showState();
       return;
     }
-    if (group) group.visible = cb.checked;
-    sub.style.display = cb.checked ? '' : 'none';
-    legend.style.display = cb.checked && select.value === 'source' ? '' : 'none';
+    showState();
   });
-  select.addEventListener('change', () => { if (group) apply(); });
+  select.addEventListener('change', () => {
+    if (!group) return;
+    group.userData.controller.setColorMode(select.value);
+    showState();
+  });
 }
 
 function appendTerrainControls(toolbar, ctrl) {
