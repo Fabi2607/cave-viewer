@@ -165,6 +165,7 @@ function loadData(name, buffer) {
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
     ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, caveData.legs.length ? builder : null, name);
+    ui.setAltitudeRange(eY, minY);
 
     const info = document.getElementById('info');
     if (info) {

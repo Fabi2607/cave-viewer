@@ -265,3 +265,4 @@ Untersberg.lox (20.7k stations, 27 ms): the Riesending maximum is now 1151 m (pr
 
 Unchanged: the depth *colouring* (centerline, scraps, walls) still uses one file-wide altitude scale.
 
+**Altitude legend** (`#altitude-legend`, top right): shows the colour scale used for survey legs, scraps and walls in depth mode. It runs from the highest entrance (red) to the lowest survey point (blue), with round-number ticks in between. The gradient is sampled from the same HSL mapping as `depthColor()`. Set via `ui.setAltitudeRange(top, bottom)`; hidden when the range is empty.
