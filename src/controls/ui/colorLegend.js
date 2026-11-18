@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
-// Altitude legend — the depth colour scale shared by survey legs, scraps and
-// walls: hue runs from red at `top` (highest entrance) to blue at `bottom`.
+// Colour legend for the depth colour scale shared by survey legs, scraps and
+// walls (renderer/depthColor.js): red at the top of the bar, blue at the
+// bottom, labelled with altitudes or per-system depths.
 // ---------------------------------------------------------------------------
 
 import { depthGradientCss } from '../../renderer/depthColor.js';
@@ -8,8 +9,8 @@ import { el } from './dom.js';
 
 const LEGEND_BAR_PX = 150;
 
-export function createAltitudeLegend() {
-  const root = el('div', { id: 'altitude-legend' });
+export function createColorLegend() {
+  const root = el('div', { id: 'color-legend' });
   root.hidden = true;
   const title = el('div', { className: 'legend-title', textContent: 'Altitude' });
   const scale = el('div', { className: 'legend-scale' });
@@ -29,24 +30,28 @@ export function createAltitudeLegend() {
   }
 
   return {
-    set(top, bottom) {
-      const range = top - bottom;
-      root.hidden = !(range > 0 && Number.isFinite(range));
+    /** @param {{title, from, to, hint}|null} spec  `from` labels the red top, `to` the blue bottom */
+    set(spec) {
+      const range = spec ? spec.to - spec.from : 0;
+      root.hidden = !(range !== 0 && Number.isFinite(range));
       if (root.hidden) return;
+      const { from, to } = spec;
+      title.textContent = spec.title;
+      root.title = spec.hint;
       ticks.innerHTML = '';
       const fmt = v => `${Math.round(v).toLocaleString()} m`;
-      const px = v => ((top - v) / range) * LEGEND_BAR_PX;
-      addTick(0, fmt(top), 'end');
-      addTick(LEGEND_BAR_PX, fmt(bottom), 'end');
-      // Round altitudes in between, kept clear of the end labels
-      const raw = range / 4;
+      const px = v => ((v - from) / range) * LEGEND_BAR_PX;
+      addTick(0, fmt(from), 'end');
+      addTick(LEGEND_BAR_PX, fmt(to), 'end');
+      // Round values in between, kept clear of the end labels
+      const lo = Math.min(from, to), hi = Math.max(from, to);
+      const raw = (hi - lo) / 4;
       const mag = 10 ** Math.floor(Math.log10(raw));
       const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw) ?? 10 * mag;
-      for (let v = Math.ceil(bottom / step) * step; v < top; v += step) {
+      for (let v = Math.ceil(lo / step) * step; v < hi; v += step) {
         const y = px(v);
         if (y > 14 && y < LEGEND_BAR_PX - 14) addTick(y, fmt(v));
       }
-      root.title = `Colour scale from the highest entrance (${fmt(top)}) to the lowest survey point (${fmt(bottom)}). Higher points stay red.`;
     },
   };
 }

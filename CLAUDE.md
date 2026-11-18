@@ -29,7 +29,8 @@ src/
   graph/
     stationGraph.js       position-based station graph shared by the analyses below
     entranceDistance.js   along-passage distance to the nearest entrance (Dijkstra)
-    stationDepth.js       depth below the highest connected station (per cave system)
+    stationDepth.js       depth below the highest connected station (per cave system); computeSystemTops
+    systemDepthField.js   per-system depth for any point (nearest anchored station, grid lookup)
   renderer/
     scene.js              renderer, scene, lights
     centerline.js         survey/splay/surface legs as LineSegments, depth-coloured
@@ -39,13 +40,13 @@ src/
     walls.js              walls mesh + rock material (shader noise); colour modes plain/depth/source
     wallsGeometry.js      wall reconstruction (scraps > splays > LRUD > approximation); pure, runs in the worker
     walls.worker.js, wallsClient.js   worker wrapper; falls back to the main thread if blob: workers are blocked
-    depthColor.js         THE depth colour scale (lines, scraps, walls, legend all use it)
+    depthColor.js         THE colour scale: altitude or per-system depth (lines, scraps, walls, legend)
     dispose.js            disposeObject(): frees geometries, materials, textures
     orientationGizmo.js   axis gizmo (bottom right)
   controls/
     camera.js             OrbitControls, perspective/ortho (ortho is the default), setView, fit
     ui.js                 the panel (createUI): header, View section, layer switches
-    ui/                   panel widgets: dom helpers, layerControls, altitudeLegend, scaleBar,
+    ui/                   panel widgets: dom helpers, layerControls, colorLegend, scaleBar,
                           stationSearch, stationPicking (hover card + click)
     stationInfo.js        pinned station card; fillStationCard() is shared with the hover card
     measure.js            two-station measurement (orange card)
@@ -74,9 +75,12 @@ src/
   - **Anonymous stations** (splay ends) are not in `stations`.
   - **Legs reference stations only by coordinates.**
 - **Station identity is the position:** stations at the same point (equates) share one node in `stationGraph.js`. Therion equates are mostly separate records at the same point with no shot between them, so matching by name or id would split the cave. Build the graph once per load and pass it to the analyses.
-- **Two different "depths":**
+- **Depth and colour:**
   - **Station depth** (cards, search, `station-clicked`): measured from the highest station of the station's own cave system (underground legs only).
-  - **Depth colouring:** an altitude scale for the whole file, from the highest entrance to the lowest survey point (`depthColor.js`), shown by the altitude legend.
+  - **Colour scale:** the View → Colour switch (remembered in `localStorage`) picks one of two modes in `depthColor.js`:
+    - **Altitude:** one scale for the whole file, from the highest entrance to the lowest survey point.
+    - **Depth:** the same per-system depth as stations; scrap and wall points take the system of their nearest anchored station via `systemDepthField.js`.
+  - **The scale object:** `{ kind, fraction(x, y, z), legend }`. Builders cache one colour attribute per scale (`depthColorCache`) and expose `controller.setColorScale(scale)`. The walls' and scraps' "Scale" options mean "use this colour scale".
 - **Render on demand:** there is no continuous loop.
   - **The rule:** after changing anything visible from code that isn't a DOM event handler, call `requestRender()` (e.g. after async work: worker results, texture loads, host messages).
   - **Already covered:** document-level `input`/`change`/`click`/`keydown`/`pointerup` events and camera changes trigger a frame automatically.

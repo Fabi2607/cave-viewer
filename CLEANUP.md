@@ -92,7 +92,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Problem:** the viewer sends to `'*'` and accepts messages without checking their origin.
   - **Effect:** fine in VS Code. If the viewer is embedded elsewhere (the Nextcloud plan), it should check the parent page's origin.
 
-- [ ] **15. Depth versus colour.**
+- [x] **15. Depth versus colour.** *Done 2026-11-18 (option c): View → Colour switches between Altitude and per-system Depth.*
   - **Problem:** station depth is measured per cave system (`stationDepth.js`), but colours use one altitude scale for the whole file.
   - **Effect:** the "Altitude" legend makes this clear, so it's a known gap rather than a bug.
   - **Fix:** colouring by per-system depth would need scraps and walls to know which system they belong to.

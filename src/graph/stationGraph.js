@@ -25,7 +25,7 @@ function coordKey(x, y, z) {
  */
 export function buildStationGraph(stations, legs) {
   const index = new Map();      // coordKey → node
-  const y = [];                 // node → altitude
+  const x = [], y = [], z = [];  // node → position (y = altitude)
   const entrance = [];          // node → has an entrance station
   const edges = [];             // node → [{ to, w, surface }]
   const nodeOf = new Map();     // station name → node
@@ -37,7 +37,9 @@ export function buildStationGraph(stations, legs) {
     if (n === undefined) {
       n = y.length;
       index.set(k, n);
+      x.push(px);
       y.push(py);
+      z.push(pz);
       entrance.push(false);
       edges.push([]);
     }
@@ -61,7 +63,7 @@ export function buildStationGraph(stations, legs) {
     edges[b].push({ to: a, w, surface });
   }
 
-  return { size: y.length, y, entrance, edges, splays, nodeOf };
+  return { size: y.length, x, y, z, entrance, edges, splays, nodeOf };
 }
 
 /** Map a per-node result back to station names (nodes without a value are skipped). */

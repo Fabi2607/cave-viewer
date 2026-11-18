@@ -19,13 +19,12 @@
 import { buildStationGraph, perStation } from './stationGraph.js';
 
 /**
- * @param {Map<string,{x,y,z}>} stations
- * @param {Array<{fromX,fromY,fromZ,toX,toY,toZ,flags}>} legs
- * @param {object} [graph]  prebuilt buildStationGraph(stations, legs)
- * @returns {Map<string, number>} station name → metres below the highest
- *   connected station (≥ 0)
+ * Reference height of every node's cave system (see the rules above).
+ * @returns {{ top: Float64Array, anchored: Uint8Array }} per node: `top` is the
+ *   system's highest anchored altitude (the node's own altitude for nodes
+ *   without a system); `anchored` marks nodes with an underground leg
  */
-export function computeStationDepths(stations, legs, graph = buildStationGraph(stations, legs)) {
+export function computeSystemTops(graph) {
   const { size, y, edges, splays } = graph;
   const parent = Array.from({ length: size }, (_, i) => i);
   const find = (i) => {
@@ -35,11 +34,11 @@ export function computeStationDepths(stations, legs, graph = buildStationGraph(s
   const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
 
   // Underground legs join systems; a node with one is "anchored"
-  const anchored = new Array(size).fill(false);
+  const anchored = new Uint8Array(size);
   for (let a = 0; a < size; a++) {
     for (const { to, surface } of edges[a]) {
       if (surface) continue;
-      anchored[a] = anchored[to] = true;
+      anchored[a] = anchored[to] = 1;
       union(a, to);
     }
   }
@@ -50,14 +49,27 @@ export function computeStationDepths(stations, legs, graph = buildStationGraph(s
     else if (anchored[b] && !anchored[a]) union(a, b);
   }
 
-  const top = new Map();            // root → reference height
+  const rootTop = new Map();        // root → reference height
   for (let n = 0; n < size; n++) {
     if (!anchored[n]) continue;
     const r = find(n);
-    if (!(y[n] <= top.get(r))) top.set(r, y[n]);
+    if (!(y[n] <= rootTop.get(r))) rootTop.set(r, y[n]);
   }
+  const top = new Float64Array(size);
+  for (let n = 0; n < size; n++) top[n] = rootTop.get(find(n)) ?? y[n];
+  return { top, anchored };
+}
 
-  const depth = new Array(size);
-  for (let n = 0; n < size; n++) depth[n] = Math.max(0, (top.get(find(n)) ?? y[n]) - y[n]);
+/**
+ * @param {Map<string,{x,y,z}>} stations
+ * @param {Array<{fromX,fromY,fromZ,toX,toY,toZ,flags}>} legs
+ * @param {object} [graph]  prebuilt buildStationGraph(stations, legs)
+ * @param {object} [tops]   prebuilt computeSystemTops(graph)
+ * @returns {Map<string, number>} station name → metres below the highest
+ *   connected station (≥ 0)
+ */
+export function computeStationDepths(stations, legs, graph = buildStationGraph(stations, legs), tops = computeSystemTops(graph)) {
+  const depth = new Array(graph.size);
+  for (let n = 0; n < graph.size; n++) depth[n] = Math.max(0, tops.top[n] - graph.y[n]);
   return perStation(graph, depth);
 }

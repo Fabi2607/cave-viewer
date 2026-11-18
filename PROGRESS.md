@@ -399,3 +399,19 @@ The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented
   - **Host page test:** the viewer embedded from another origin received a file and sent back `webview-ready`, `ready` and `station-clicked`.
   - **Sibling frame:** a frame trying to load a different survey into the viewer succeeded with the old code (4,535-station Riesending replaced Walhalla) and is ignored now.
   - **Other checks:** the fake VS Code API test and the standalone shortcut test still pass.
+
+## 2026-11-18 — Colour by altitude or per-system depth (CLEANUP item 15, option c)
+
+- **Switch:** View → Colour switches survey lines, scraps and walls between Altitude (whole file, the previous behaviour and the default) and Depth (below the top of each point's own cave system, matching station depth). The choice is remembered in `localStorage`, and the legend follows it: "Altitude 1,889 m … 605 m" or "Depth 0 m … 1,151 m" for Untersberg.
+- **Graph:** `computeSystemTops(graph)` in `stationDepth.js` exposes each node's system top, which `computeStationDepths` now uses. The station graph also stores x/z per node.
+- **Depth for any point:** new `src/graph/systemDepthField.js` gives the per-system depth of arbitrary points from the nearest anchored station. It uses a 25 m grid and a per-cell shortcut when the whole 9×9×9-cell neighbourhood belongs to one system, which is exact by distance bound.
+  - **Correctness:** it matches station depths exactly (0 mismatches over 18,558 anchored Untersberg stations) and brute-force nearest search (0 differences on ~20k sampled wall points).
+  - **Speed:** 26 ms for Walhalla's 427k wall points, 438 ms for Untersberg's 1.6M.
+- **Colour scales:** `depthColor.js` scales are now `{ kind, fraction(x, y, z), legend }`: `createDepthScale` (altitude) and `createSystemDepthScale`. Colours are filled via `fillDepthColors` / `depthColorCache`, cached per scale. The centerline, scraps and walls controllers get `setColorScale()`. Walls compute depth colours only when shown.
+- **Renamed:**
+  - the legend module to `colorLegend.js` (`#color-legend`)
+  - the walls' colour option "Depth" to "Scale"
+  - the scraps' "Depth colour" switch to "Colour scale"
+- **Checked:**
+  - **Altitude mode unchanged:** scraps and walls are identical to before; survey lines differ by ≤ 2.4e-7, because colours now come from the Float32 positions that are drawn.
+  - **Browser:** first switch to Depth on Untersberg with walls 456 ms, switching back 1 ms (cached); the choice persists across reloads. Elevation view of Riesending and Pegel-Horrer shows Pegel-Horrer recoloured relative to its own top.

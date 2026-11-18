@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createScene } from './renderer/scene.js';
 import { buildCenterline } from './renderer/centerline.js';
-import { createDepthScale, entranceTop } from './renderer/depthColor.js';
+import { createDepthScale, createSystemDepthScale, entranceTop } from './renderer/depthColor.js';
 import { buildStations } from './renderer/stations.js';
 import { createCamera } from './controls/camera.js';
 import { createUI } from './controls/ui.js';
@@ -14,7 +14,8 @@ import { createOrientationGizmo } from './renderer/orientationGizmo.js';
 import { createMeasureTool } from './controls/measure.js';
 import { createStationInfo } from './controls/stationInfo.js';
 import { computeEntranceDistances } from './graph/entranceDistance.js';
-import { computeStationDepths } from './graph/stationDepth.js';
+import { computeStationDepths, computeSystemTops } from './graph/stationDepth.js';
+import { createSystemDepthField } from './graph/systemDepthField.js';
 import { buildStationGraph } from './graph/stationGraph.js';
 import { disposeObject } from './renderer/dispose.js';
 
@@ -43,6 +44,7 @@ const ui = createUI({
   isPinned: (name) => stationInfo.isShown(name),
   onHighlight: highlightStations,
   onToggleProjection: toggleProjection,
+  onColorScale: setColorScale,
   setView,
   onOpenFile: loadData,
   onMeasureToggle: toggleMeasure,
@@ -57,6 +59,9 @@ let currentWalls = null;
 let wallsBuilder = null;
 let wallsJob = null;
 let highlightMarker = null;
+const COLOR_SCALE_KEY = 'cave-viewer.color-scale';
+let colorScales = null;     // { altitude, depth|null } for the loaded file
+let colorScaleKind = loadColorScalePref();
 
 function clearScene() {
   for (const obj of [currentCenterline, currentStations, currentScraps, currentSurfaces, currentWalls]) {
@@ -89,18 +94,25 @@ function loadData(name, buffer) {
   }
   try {
     clearScene();
-    // Depth colour scale (altitude): highest entrance → lowest survey point
-    let minY = Infinity;
-    for (const leg of caveData.legs) minY = Math.min(minY, leg.fromY, leg.toY);
-    const depthScale = createDepthScale(entranceTop(caveData.stations), minY);
-
-    // One station graph (stations at the same point share a node) for both analyses
+    // One station graph (stations at the same point share a node) for the analyses
     const graph = buildStationGraph(caveData.stations, caveData.legs);
     const entranceDist = computeEntranceDistances(caveData.stations, caveData.legs, graph);
+    const tops = computeSystemTops(graph);
 
-    currentCenterline = buildCenterline(caveData.legs, depthScale);
+    // Colour scales: whole-file altitude (highest entrance → lowest survey
+    // point) and per-system depth (null if no station has an underground leg)
+    let minY = Infinity;
+    for (const leg of caveData.legs) minY = Math.min(minY, leg.fromY, leg.toY);
+    const field = createSystemDepthField(graph, tops);
+    colorScales = {
+      altitude: createDepthScale(entranceTop(caveData.stations), minY),
+      depth: field ? createSystemDepthScale(field) : null,
+    };
+    const colorScale = activeColorScale();
+
+    currentCenterline = buildCenterline(caveData.legs, colorScale);
     // Depth below the highest station of each station's own cave system
-    const depths = computeStationDepths(caveData.stations, caveData.legs, graph);
+    const depths = computeStationDepths(caveData.stations, caveData.legs, graph, tops);
     currentStations   = buildStations(caveData.stations, depths, entranceDist, caveData.origin);
     stationsRef = currentStations;
 
@@ -108,7 +120,7 @@ function loadData(name, buffer) {
     scene.add(currentStations);
 
     if (caveData.scraps && caveData.scraps.length > 0) {
-      currentScraps = buildScraps(caveData.scraps, depthScale);
+      currentScraps = buildScraps(caveData.scraps, colorScale);
       scene.add(currentScraps);
     }
 
@@ -136,7 +148,7 @@ function loadData(name, buffer) {
       }
       if (wallsBuilder !== builder) return null;
       if (!currentWalls) {
-        currentWalls = buildWalls(caveData, depthScale, result);
+        currentWalls = buildWalls(caveData, activeColorScale(), result);
         scene.add(currentWalls);
         requestRender();
       }
@@ -147,7 +159,7 @@ function loadData(name, buffer) {
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
     ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, caveData.legs.length ? builder : null, name);
-    ui.setAltitudeRange(depthScale.top, depthScale.bottom);
+    showColorScale();
 
     const info = document.getElementById('info');
     if (info) {
@@ -251,6 +263,30 @@ function setMeasureMode(on) {
 
 function toggleMeasure() {
   setMeasureMode(!measureTool.isActive());
+}
+
+// Colour scale for survey lines, scraps and walls: 'altitude' | 'depth'
+function loadColorScalePref() {
+  try { return localStorage.getItem(COLOR_SCALE_KEY) === 'depth' ? 'depth' : 'altitude'; } catch { return 'altitude'; }
+}
+
+function activeColorScale() {
+  return (colorScaleKind === 'depth' && colorScales?.depth) || colorScales?.altitude;
+}
+
+function showColorScale() {
+  const scale = activeColorScale();
+  if (scale) ui.setColorScale(scale.kind, scale.legend, !!colorScales.depth);
+}
+
+function setColorScale(kind) {
+  colorScaleKind = kind;
+  try { localStorage.setItem(COLOR_SCALE_KEY, kind); } catch { /* storage unavailable */ }
+  const scale = activeColorScale();
+  if (!scale) return;
+  for (const obj of [currentCenterline, currentScraps, currentWalls]) obj?.userData.controller?.setColorScale(scale);
+  showColorScale();
+  requestRender();
 }
 
 function toggleProjection() {

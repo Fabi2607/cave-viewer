@@ -3,13 +3,13 @@
 
 import * as THREE from 'three';
 import { computeWalls, SOURCE_INFO, WALL_COLOR } from './wallsGeometry.js';
-import { depthColor } from './depthColor.js';
+import { depthColorCache } from './depthColor.js';
 
 export { computeWalls, RING_SEGMENTS, SOURCE_INFO, SRC_SCRAP, SRC_SPLAY, SRC_LRUD, SRC_APPROX } from './wallsGeometry.js';
 
 /**
  * Build the Walls layer: generated passage walls plus opaque scrap geometry,
- * sharing one lit material. Colour modes: 'plain' | 'depth' | 'source'.
+ * sharing one lit material. Colour modes: 'plain' | 'scale' | 'source'.
  * `scale` is the shared depth colour scale (createDepthScale). Pass `computed`
  * (a computeWalls() result, e.g. from the worker) to skip
  * the expensive step on this thread.
@@ -19,14 +19,11 @@ export function buildWalls(caveData, scale, computed = null) {
   const { positions, normals, indices, sources, origin } = w;
   const totalV = positions.length / 3;
 
-  const depthCol = new Float32Array(totalV * 3);
+  // Depth colours on demand per scale (paler: lit surface); source colours fixed
+  const depthColors = depthColorCache(positions, { offset: origin, muted: true });
   const srcCol = new Float32Array(totalV * 3);
-  const c = new THREE.Color();
   const palette = SOURCE_INFO.map(s => new THREE.Color(s.color));
   for (let v = 0; v < totalV; v++) {
-    const y = positions[v * 3 + 1] + origin[1];
-    depthColor(y, scale, c, { muted: true });   // paler: lit surface
-    depthCol[v * 3] = c.r; depthCol[v * 3 + 1] = c.g; depthCol[v * 3 + 2] = c.b;
     const p = palette[sources[v]];
     srcCol[v * 3] = p.r; srcCol[v * 3 + 1] = p.g; srcCol[v * 3 + 2] = p.b;
   }
@@ -34,9 +31,9 @@ export function buildWalls(caveData, scale, computed = null) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  const depthAttr = new THREE.BufferAttribute(depthCol, 3);
   const srcAttr = new THREE.BufferAttribute(srcCol, 3);
-  geo.setAttribute('color', depthAttr);
+  let colorScale = scale;
+  let colorMode = 'plain';
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeBoundingSphere();
 
@@ -52,20 +49,28 @@ export function buildWalls(caveData, scale, computed = null) {
   const legCounts = [0, 0, 0, 0];
   for (const s of w.legSources) legCounts[s]++;
 
-  group.userData.controller = {
+  const controller = {
     legCounts,
+    /** 'plain' | 'scale' (the depth colour scale) | 'source' */
     setColorMode(mode) {
+      colorMode = mode;
       if (mode === 'plain') {
         material.vertexColors = false;
         material.color.set(WALL_COLOR);
       } else {
         material.vertexColors = true;
         material.color.set(0xffffff);
-        geo.setAttribute('color', mode === 'source' ? srcAttr : depthAttr);
+        geo.setAttribute('color', mode === 'source' ? srcAttr : depthColors(colorScale));
       }
       material.needsUpdate = true;
     },
+    /** Switch the depth colour scale; colours are computed when first shown. */
+    setColorScale(s) {
+      colorScale = s;
+      if (colorMode === 'scale') controller.setColorMode('scale');
+    },
   };
+  group.userData.controller = controller;
   return group;
 }
 

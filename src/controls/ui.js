@@ -2,7 +2,7 @@
 // with their sub-controls, and the floating widgets (scale bar, altitude
 // legend, station search, hover card). Each widget lives in ./ui/.
 
-import { createAltitudeLegend } from './ui/altitudeLegend.js';
+import { createColorLegend } from './ui/colorLegend.js';
 import { createScaleBar } from './ui/scaleBar.js';
 import { createSearchBox } from './ui/stationSearch.js';
 import { createTooltip } from './ui/stationPicking.js';
@@ -11,7 +11,7 @@ import { el, makeSection, makeButton, makeSwitchRow, makeLayerToggle, makeSegmen
 
 const COLLAPSED_KEY = 'cave-viewer.panel-collapsed';
 
-export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, onToggleProjection, setView, onOpenFile, onMeasureToggle, isPinned }) {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, onToggleProjection, onColorScale, setView, onOpenFile, onMeasureToggle, isPinned }) {
   // Panel: header (title + collapse) and a body rebuilt on every file load
   const panel = el('div', { id: 'toolbar' });
   const header = el('div', { className: 'panel-header' });
@@ -39,6 +39,10 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   // State is set back via setProjLabel() by the action
   const projSeg = makeSegmented([['persp', 'Persp'], ['ortho', 'Ortho']], 'persp', () => onToggleProjection?.());
   projSeg.el.title = 'Projection (O)';
+
+  // Colour scale for survey lines, scraps and walls: whole-file altitude or per-system depth
+  const colorSeg = makeSegmented([['altitude', 'Altitude'], ['depth', 'Depth']], 'altitude', (v) => onColorScale?.(v));
+  colorSeg.el.title = 'Colour scale: altitude for the whole file, or depth below the top of each cave system';
 
   const measureBtn = makeButton('Measure', 'M', 'Measure distance between two stations (M)');
   measureBtn.classList.add('wide');
@@ -74,7 +78,7 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   if (fileRow) body.append(fileRow);
 
   createScaleBar(camera, controls);
-  const altitudeLegend = createAltitudeLegend();
+  const colorLegend = createColorLegend();
 
   const clickRef = { fn: onStationClick };
   createTooltip(camera, controls, renderer, getCamera, getStations, clickRef, onEmptyClick, isPinned);
@@ -86,11 +90,14 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
     update(centerline, stations, scraps, surfaces, buildWalls, name) {
       search.reset();
       if (name) { title.textContent = name; title.title = name; }
-      buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl: stations ? search.el : null, viewBtns, projSeg, measureBtn });
+      buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl: stations ? search.el : null, viewBtns, projSeg, measureBtn, colorSeg });
     },
     /** Altitude colour scale: `top` (red) to `bottom` (blue), in metres; null hides it */
-    setAltitudeRange(top, bottom) {
-      altitudeLegend.set(top, bottom);
+    /** Show the active colour scale: its kind on the switch, its spec in the legend. */
+    setColorScale(kind, legendSpec, depthAvailable = true) {
+      colorSeg.set(kind);
+      colorSeg.el.querySelector('button:last-child').disabled = !depthAvailable;
+      colorLegend.set(legendSpec);
     },
     setProjLabel(isOrtho) {
       projSeg.set(isOrtho ? 'ortho' : 'persp');
@@ -104,7 +111,7 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   };
 }
 
-function buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl, viewBtns, projSeg, measureBtn }) {
+function buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl, viewBtns, projSeg, measureBtn, colorSeg }) {
   body.innerHTML = '';
 
   if (fileRow) body.append(fileRow);
@@ -116,7 +123,9 @@ function buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, 
   viewRow.append(...viewBtns);
   const toolRow = el('div', { className: 'btn-row' });
   toolRow.append(projSeg.el, measureBtn);
-  view.append(viewRow, toolRow);
+  const colorRow = el('div', { className: 'ctrl-row' });
+  colorRow.append(el('span', { className: 'ctrl-label', textContent: 'Colour' }), colorSeg.el);
+  view.append(viewRow, toolRow, colorRow);
   body.append(view);
 
   // Layers
@@ -133,7 +142,7 @@ function buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, 
   }
   if (scraps) {
     const { row, sub } = makeLayerToggle('Scraps', scraps);
-    sub.append(makeSwitchRow('Depth colour', false, on => setDepthColor(on, scraps)));
+    sub.append(makeSwitchRow('Colour scale', false, on => setDepthColor(on, scraps)));
     layers.append(row, sub);
   }
   if (buildWalls) appendWallsControls(layers, buildWalls);

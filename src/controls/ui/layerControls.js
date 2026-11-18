@@ -15,11 +15,11 @@ export function appendWallsControls(parent, buildWalls) {
 
   const sub = el('div', { className: 'sub-ctrls' });
   sub.hidden = true;
-  const colour = makeSegmented([['plain', 'Plain'], ['depth', 'Depth'], ['source', 'Source']], 'plain', () => {
+  const colour = makeSegmented([['plain', 'Plain'], ['scale', 'Scale'], ['source', 'Source']], 'plain', () => {
     group?.userData.controller.setColorMode(colour.value());
     showState();
   });
-  colour.el.title = 'Wall colour: plain rock, depth, or the data each wall was built from';
+  colour.el.title = 'Wall colour: plain rock, the colour scale (altitude or depth, see View), or the data each wall was built from';
   const colourRow = el('div', { className: 'ctrl-row' });
   colourRow.append(el('span', { className: 'ctrl-label', textContent: 'Colour' }), colour.el);
   const legend = el('div', { className: 'walls-legend' });
