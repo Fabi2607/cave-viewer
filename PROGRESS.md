@@ -381,3 +381,12 @@ The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented
 - how changes are verified in headless Chromium
 - the release steps (Pages copy and plugin update)
 - which real survey files to test against
+
+## 2026-11-18 — Repo housekeeping (CLEANUP item 13)
+
+- Deleted the stray untracked `-l.txt` and `test_output.txt` from the repo root. They held unrelated cave register text, probably from a mistyped `pdftotext` call.
+- Committed `scripts/`:
+  - `3d-extract.mjs`: writes a new `.3d` with the stations matching a regex, useful for small test files
+  - `lox-info.mjs`: `.lox` diagnostics
+- The Riesending.3d test group stays local-only: the file is real survey data and git-ignored. Documented in `test/parsers/survex3d.test.js`.
+- CI deferred: CLEANUP 13b.

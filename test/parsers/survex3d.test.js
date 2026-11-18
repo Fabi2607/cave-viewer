@@ -95,6 +95,9 @@ describe('Maulwurfstunnel_Seitengang.3d', () => {
 });
 
 // ─── Riesending.3d (medium, ~240 kB) ──────────────────────────────────────────
+// Local-only: Riesending.3d is real survey data and is git-ignored, so this
+// group skips unless the file is placed in test/fixtures/. The expected
+// numbers come from Survex's dump3d for that file.
 
 describe.skipIf(!existsSync(join(fixtures, 'Riesending.3d')))('Riesending.3d', () => {
     let result = null;

@@ -77,11 +77,16 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Problem:** it still says "Phase 1 scaffold only — src/main.js is a spinning-cube smoke test", and its file layout is outdated.
   - **Effect:** coding agents read this file first, so it misleads them.
 
-- [ ] **13. Repo housekeeping.**
+- [x] **13. Repo housekeeping.** *Done 2026-11-18: stray files deleted, `scripts/` committed, the Riesending.3d tests documented as local-only. CI deferred (see 13b).*
   - **Stray files:** `-l.txt` and `test_output.txt` in the repo root contain unrelated cave register text and look like accidental output. Delete them.
   - **`scripts/`:** `3d-extract.mjs` and `lox-info.mjs` are untracked; commit them or ignore them.
   - **CI:** there is none. Add a Forgejo workflow that runs `npm test` and `npm run build`; the plugin already has Forgejo CI.
   - **Skipped tests:** the 6 Riesending.3d tests always skip because that file is git-ignored. Replace them with a small committed fixture.
+
+- [ ] **13b. Add CI (deferred 2026-11-18).**
+  - **What:** a `.forgejo/workflows/` file that runs `npm ci`, `npm test` and `npm run build` on pushes to `main`, like the plugin's workflow.
+  - **Node version:** use Node 22; Vite 8 needs 20.19+.
+  - **Prerequisite:** a Forgejo runner enabled for this repo.
 
 - [ ] **14. Restrict messages to and from the host.**
   - **Problem:** the viewer sends to `'*'` and accepts messages without checking their origin.
