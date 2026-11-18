@@ -61,7 +61,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
 
 ## Priority 3: maintainability
 
-- [ ] **9. Actions and shortcuts are scattered.**
+- [x] **9. Actions and shortcuts are scattered.** *Fixed 2026-11-18: actions and one `SHORTCUTS` table in `main.js`.*
   - **Problem:** the measure on/off logic exists three times in `main.js` (button handler, M key, Escape). Keyboard shortcuts are split between `camera.js` (P, E, R) and `main.js` (O, M, Esc).
   - **Fix:** define each action once and have the buttons and keys call it.
 

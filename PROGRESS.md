@@ -328,3 +328,12 @@ Found while testing: the orientation gizmo's background disc doesn't face the ca
   - Checked in the browser: the card for `riesending.hauptzug.29` shows the same E/N as before (423793.1 / 284499.6), and terrain, scraps and survey lines stay aligned.
 - **GPU memory (8):** new `src/renderer/dispose.js` (`disposeObject`) frees geometries, materials and their textures. It's used by `clearScene()`, the search highlight, and the click and measure markers, which previously leaked a material per click. The terrain controller gets `dispose()` for a texture kept while texturing is off. Untersberg reloaded twice: textures stay at 4 (before: 4 → 5 → 6).
 - **Gizmo disc (6b):** the background disc now faces the gizmo camera, so it stays a full disc after rotating.
+
+## 2026-11-18 — Actions and shortcuts in one place (CLEANUP item 9)
+
+- **Actions defined once in `main.js`:** `setMeasureMode(on)` / `toggleMeasure()`, `toggleProjection()` and `cancel()` (Escape), alongside `setView()` from `camera.js`. Buttons, keys and host messages all call these, so the measure on/off logic is no longer copied in three places. The panel controls no longer update their own state; the actions set it via `ui.setMeasureActive()` / `ui.setProjLabel()`.
+- **One key table and one handler:** a single `SHORTCUTS` table (P, E, R, O, M, Escape) and one `keydown` handler. `camera.js` drops its own P/E/R handler, which duplicated `setView()`. `measureTool.toggle()` is removed (unused).
+- **Two behaviour fixes:**
+  - Shortcuts now work after clicking a panel button. Before, the focused button swallowed them until the canvas was clicked; the guard now only skips text entry (`isTyping()`).
+  - Shortcuts ignore Ctrl/Cmd/Alt, so Ctrl+P (print) and Ctrl+R (reload) no longer also switch the view.
+- **Checked:** in headless Chromium with real key and mouse events, covering every shortcut, the measure button, station picking, Escape, the projection switch, Ctrl+R and typing in the search box.

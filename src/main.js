@@ -41,19 +41,10 @@ const ui = createUI({
   onEmptyClick: () => stationInfo.clear(),
   isPinned: (name) => stationInfo.isShown(name),
   onHighlight: highlightStations,
-  toggleOrtho,
+  onToggleProjection: toggleProjection,
   setView,
   onOpenFile: loadData,
-  onMeasureToggle() {
-    const nowActive = measureTool.toggle();
-    if (nowActive) {
-      stationInfo.clear();
-      ui.setClickHandler(st => measureTool.handleStationPick(st));
-    } else {
-      ui.setClickHandler(onStationClick);
-    }
-    return nowActive;
-  },
+  onMeasureToggle: toggleMeasure,
 });
 ui.setProjLabel(getActiveCamera().isOrthographicCamera);
 
@@ -81,10 +72,8 @@ function clearScene() {
     disposeObject(highlightMarker);
     highlightMarker = null;
   }
-  measureTool.deactivate();
+  setMeasureMode(false);
   stationInfo.clear();
-  ui.setMeasureActive(false);
-  ui.setClickHandler(onStationClick);
   stationsRef = null;
 }
 
@@ -237,30 +226,61 @@ function emit(msg) {
   else window.parent.postMessage(msg, '*');
 }
 
+// ---------------------------------------------------------------------------
+// Actions: buttons, keyboard shortcuts and host messages all go through these
+// (setView comes from camera.js).
+// ---------------------------------------------------------------------------
+
+/** Switch measure mode; station clicks then pick measure points instead of pinning a card. */
+function setMeasureMode(on) {
+  if (on === measureTool.isActive()) return;
+  if (on) {
+    measureTool.activate();
+    stationInfo.clear();
+    ui.setClickHandler(st => measureTool.handleStationPick(st));
+  } else {
+    measureTool.deactivate();
+    ui.setClickHandler(onStationClick);
+  }
+  ui.setMeasureActive(on);
+  requestRender();
+}
+
+function toggleMeasure() {
+  setMeasureMode(!measureTool.isActive());
+}
+
+function toggleProjection() {
+  ui.setProjLabel(toggleOrtho());
+}
+
+/** Escape: leave measure mode, otherwise unpin the station card. */
+function cancel() {
+  if (measureTool.isActive()) setMeasureMode(false);
+  else stationInfo.clear();
+  requestRender();
+}
+
+const SHORTCUTS = {
+  P: () => setView('plan'),
+  E: () => setView('elevation'),
+  R: () => setView('reset'),
+  O: toggleProjection,
+  M: toggleMeasure,
+  ESCAPE: cancel,
+};
+
+// Text entry keeps its keys; buttons, switches and the canvas don't, so
+// shortcuts keep working after clicking a panel control.
+function isTyping(el) {
+  if (el?.isContentEditable || el?.tagName === 'TEXTAREA' || el?.tagName === 'SELECT') return true;
+  return el?.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button', 'file'].includes(el.type);
+}
+
 window.addEventListener('keydown', (e) => {
-  if (e.target !== document.body && e.target.tagName !== 'CANVAS') return;
-  if (e.key === 'Escape') {
-    if (measureTool.isActive()) {
-      measureTool.deactivate();
-      ui.setMeasureActive(false);
-      ui.setClickHandler(onStationClick);
-    } else {
-      stationInfo.clear();
-    }
-    return;
-  }
-  const key = e.key.toUpperCase();
-  if (key === 'O') { ui.setProjLabel(toggleOrtho()); return; }
-  if (key === 'M') {
-    const nowActive = measureTool.toggle();
-    ui.setMeasureActive(nowActive);
-    if (nowActive) {
-      stationInfo.clear();
-      ui.setClickHandler(st => measureTool.handleStationPick(st));
-    } else {
-      ui.setClickHandler(onStationClick);
-    }
-  }
+  // Leave browser shortcuts (Ctrl/Cmd/Alt) alone
+  if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+  SHORTCUTS[e.key.toUpperCase()]?.();
 });
 
 // Inbound postMessage API

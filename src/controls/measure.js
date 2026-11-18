@@ -112,11 +112,6 @@ export function createMeasureTool(scene, getCamera, renderer) {
       clearVisuals();
     },
 
-    toggle() {
-      if (active) { this.deactivate(); return false; }
-      this.activate(); return true;
-    },
-
     handleStationPick(st) {
       if (!active) return false;
       if (picks.length >= 2) {

@@ -148,18 +148,6 @@ export function createCamera(renderer, scene, requestRender = () => {}) {
     requestRender();
   }
 
-  window.addEventListener('keydown', (e) => {
-    if (!boundingBox) return;
-    if (e.target !== document.body && e.target.tagName !== 'CANVAS') return;
-    switch (e.key.toUpperCase()) {
-      case 'P': camera.up.set(0, 0, -1); setPlanView(boundingBox); break;
-      case 'E': camera.up.set(0, 1, 0); setElevationView(boundingBox); break;
-      case 'R': camera.up.set(0, 1, 0); fitToBox(boundingBox); break;
-      default: return;
-    }
-    requestRender();
-  });
-
   function setView(name) {
     if (!boundingBox) return;
     switch (name) {

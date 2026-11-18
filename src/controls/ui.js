@@ -5,7 +5,7 @@ import { fillStationCard } from './stationInfo.js';
 
 const COLLAPSED_KEY = 'cave-viewer.panel-collapsed';
 
-export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, toggleOrtho, setView, onOpenFile, onMeasureToggle, isPinned }) {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, onToggleProjection, setView, onOpenFile, onMeasureToggle, isPinned }) {
   // Panel: header (title + collapse) and a body rebuilt on every file load
   const panel = el('div', { id: 'toolbar' });
   const header = el('div', { className: 'panel-header' });
@@ -30,16 +30,14 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   header.addEventListener('click', () => setCollapsed(!panel.classList.contains('collapsed')));
 
   // Projection: segmented Persp | Ortho
-  const projSeg = makeSegmented([['persp', 'Persp'], ['ortho', 'Ortho']], 'persp', (value) => {
-    const nowOrtho = toggleOrtho();
-    if ((value === 'ortho') !== nowOrtho) projSeg.set(nowOrtho ? 'ortho' : 'persp');
-  });
+  // State is set back via setProjLabel() by the action
+  const projSeg = makeSegmented([['persp', 'Persp'], ['ortho', 'Ortho']], 'persp', () => onToggleProjection?.());
   projSeg.el.title = 'Projection (O)';
 
   const measureBtn = makeButton('Measure', 'M', 'Measure distance between two stations (M)');
   measureBtn.classList.add('wide');
   measureBtn.addEventListener('click', () => {
-    if (onMeasureToggle) measureBtn.classList.toggle('active', onMeasureToggle());
+    onMeasureToggle?.();   // the action updates the button via setMeasureActive()
   });
 
   const viewBtns = [['plan', 'Plan', 'P'], ['elevation', 'Elevation', 'E'], ['reset', 'Fit', 'R']].map(([view, label, key]) => {
