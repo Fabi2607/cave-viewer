@@ -73,7 +73,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Problem:** `depthColor` is copied in `centerline.js`, `scraps.js`, `walls.js` (with slightly different colours) and the altitude legend.
   - **Fix:** use one shared function in all four places.
 
-- [ ] **12. Update `CLAUDE.md`.**
+- [x] **12. Update `CLAUDE.md`.** *Done 2026-11-18: rewritten to match the current code.*
   - **Problem:** it still says "Phase 1 scaffold only — src/main.js is a spinning-cube smoke test", and its file layout is outdated.
   - **Effect:** coding agents read this file first, so it misleads them.
 

@@ -366,3 +366,18 @@ New `src/renderer/depthColor.js` holds the depth colour scale:
 The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented `muted` option instead of a separate copy. `main.js` computes the scale once and passes it to `buildCenterline(legs, scale)`, `buildScraps(scraps, scale)` and `buildWalls(caveData, scale, computed)`; the legend gets the same top and bottom. `computeEntranceY` in `main.js` and the centerline's own recomputation of the bottom are gone.
 
 **Checked:** the colour attributes of survey lines, scraps and walls are identical to before, value for value, for Walhalla, Riesending.lox and the Maulwurfstunnel `.3d` (a file without entrances, so the highest-station fallback is covered). The legend gradient is the same string as before.
+
+## 2026-11-18 — CLAUDE.md rewritten (CLEANUP item 12)
+
+`CLAUDE.md` now describes the current code instead of the Phase 1 scaffold:
+- the real source layout
+- the CaveData contract, including flags, anonymous stations and `origin`
+- position-based station identity
+- the two meanings of "depth"
+- the render-on-demand rule (`requestRender()` after non-DOM changes)
+- the actions/`SHORTCUTS` table and `disposeObject()`
+- the host API as implemented (including `webview-ready`, `entranceDistance`, the single `acquireVsCodeApi()` call and `worker-src blob:`)
+- the commit convention actually used (conventional commits, not `phase N:`)
+- how changes are verified in headless Chromium
+- the release steps (Pages copy and plugin update)
+- which real survey files to test against
