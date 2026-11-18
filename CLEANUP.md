@@ -69,7 +69,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Problem:** at 591 lines it holds the panel, station search, hover card, scale bar and altitude legend.
   - **Fix:** give each of these its own module.
 
-- [ ] **11. Share the depth colour formula.**
+- [x] **11. Share the depth colour formula.** *Done 2026-11-18: `src/renderer/depthColor.js`; colours verified identical.*
   - **Problem:** `depthColor` is copied in `centerline.js`, `scraps.js`, `walls.js` (with slightly different colours) and the altitude legend.
   - **Fix:** use one shared function in all four places.
 

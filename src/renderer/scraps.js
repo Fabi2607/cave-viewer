@@ -3,14 +3,12 @@ import * as THREE from 'three';
 const SCRAP_COLOR   = 0x88aacc;
 const SCRAP_OPACITY = 0.35;
 
-const _c = new THREE.Color();
-function depthColor(y, entranceY, depthRange) {
-  const t = depthRange > 0 ? Math.max(0, Math.min(1, (entranceY - y) / depthRange)) : 0;
-  _c.setHSL(t * 0.667, 1.0, 0.5);
-  return _c;
-}
+import { depthColor } from './depthColor.js';
 
-export function buildScraps(scraps, entranceY = 0, depthRange = 0) {
+const _c = new THREE.Color();
+
+/** @param {object} scale  createDepthScale() result */
+export function buildScraps(scraps, scale) {
   const group = new THREE.Group();
   group.name = 'scraps';
 
@@ -42,7 +40,7 @@ export function buildScraps(scraps, entranceY = 0, depthRange = 0) {
     const n = sc.positions.length / 3;
     for (let i = 0; i < n; i++) {
       const y = sc.positions[i * 3 + 1];
-      const c = depthColor(y, entranceY, depthRange);
+      const c = depthColor(y, scale, _c);
       mergedCol[(vOff + i) * 3    ] = c.r;
       mergedCol[(vOff + i) * 3 + 1] = c.g;
       mergedCol[(vOff + i) * 3 + 2] = c.b;

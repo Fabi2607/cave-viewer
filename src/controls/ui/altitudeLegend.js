@@ -3,7 +3,7 @@
 // walls: hue runs from red at `top` (highest entrance) to blue at `bottom`.
 // ---------------------------------------------------------------------------
 
-import * as THREE from 'three';
+import { depthGradientCss } from '../../renderer/depthColor.js';
 import { el } from './dom.js';
 
 const LEGEND_BAR_PX = 150;
@@ -19,14 +19,7 @@ export function createAltitudeLegend() {
   root.append(title, scale);
   document.body.appendChild(root);
 
-  // Same mapping as depthColor() in the renderers, sampled into CSS stops
-  const c = new THREE.Color();
-  const stops = [];
-  for (let i = 0; i <= 12; i++) {
-    c.setHSL((i / 12) * 0.667, 1.0, 0.5);
-    stops.push(`#${c.getHexString()} ${((i / 12) * 100).toFixed(1)}%`);
-  }
-  bar.style.background = `linear-gradient(to bottom, ${stops.join(', ')})`;
+  bar.style.background = depthGradientCss();   // the renderers' scale
   bar.style.height = scale.style.height = LEGEND_BAR_PX + 'px';
 
   function addTick(y, label, cls = '') {

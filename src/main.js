@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createScene } from './renderer/scene.js';
 import { buildCenterline } from './renderer/centerline.js';
+import { createDepthScale, entranceTop } from './renderer/depthColor.js';
 import { buildStations } from './renderer/stations.js';
 import { createCamera } from './controls/camera.js';
 import { createUI } from './controls/ui.js';
@@ -77,13 +78,6 @@ function clearScene() {
   stationsRef = null;
 }
 
-function computeEntranceY(stations) {
-  let y = -Infinity;
-  for (const [, st] of stations) if (st.flags & 0x04) y = Math.max(y, st.y);
-  if (y === -Infinity) for (const [, st] of stations) y = Math.max(y, st.y);
-  return y;
-}
-
 function loadData(name, buffer) {
   // Parse before clearing, so a bad file leaves the current cave on screen
   let caveData;
@@ -95,16 +89,16 @@ function loadData(name, buffer) {
   }
   try {
     clearScene();
-    const eY = computeEntranceY(caveData.stations);
+    // Depth colour scale (altitude): highest entrance → lowest survey point
     let minY = Infinity;
     for (const leg of caveData.legs) minY = Math.min(minY, leg.fromY, leg.toY);
-    const depthRange = eY - minY;
+    const depthScale = createDepthScale(entranceTop(caveData.stations), minY);
 
     // One station graph (stations at the same point share a node) for both analyses
     const graph = buildStationGraph(caveData.stations, caveData.legs);
     const entranceDist = computeEntranceDistances(caveData.stations, caveData.legs, graph);
 
-    currentCenterline = buildCenterline(caveData.legs, eY);
+    currentCenterline = buildCenterline(caveData.legs, depthScale);
     // Depth below the highest station of each station's own cave system
     const depths = computeStationDepths(caveData.stations, caveData.legs, graph);
     currentStations   = buildStations(caveData.stations, depths, entranceDist, caveData.origin);
@@ -114,7 +108,7 @@ function loadData(name, buffer) {
     scene.add(currentStations);
 
     if (caveData.scraps && caveData.scraps.length > 0) {
-      currentScraps = buildScraps(caveData.scraps, eY, depthRange);
+      currentScraps = buildScraps(caveData.scraps, depthScale);
       scene.add(currentScraps);
     }
 
@@ -142,7 +136,7 @@ function loadData(name, buffer) {
       }
       if (wallsBuilder !== builder) return null;
       if (!currentWalls) {
-        currentWalls = buildWalls(caveData, eY, depthRange, result);
+        currentWalls = buildWalls(caveData, depthScale, result);
         scene.add(currentWalls);
         requestRender();
       }
@@ -153,7 +147,7 @@ function loadData(name, buffer) {
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
     ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, caveData.legs.length ? builder : null, name);
-    ui.setAltitudeRange(eY, minY);
+    ui.setAltitudeRange(depthScale.top, depthScale.bottom);
 
     const info = document.getElementById('info');
     if (info) {

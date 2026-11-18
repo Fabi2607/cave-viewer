@@ -1,18 +1,10 @@
 import * as THREE from 'three';
+import { depthColor } from './depthColor.js';
 
 const _c = new THREE.Color();
 
-function depthColor(y, entranceY, depthRange) {
-  const t = depthRange > 0 ? Math.max(0, Math.min(1, (entranceY - y) / depthRange)) : 0;
-  _c.setHSL(t * 0.667, 1.0, 0.5);
-  return _c;
-}
-
-export function buildCenterline(legs, entranceY) {
-  let minY = Infinity;
-  for (const leg of legs) minY = Math.min(minY, leg.fromY, leg.toY);
-  const depthRange = entranceY - minY;
-
+/** @param {object} scale  createDepthScale() result */
+export function buildCenterline(legs, scale) {
   const surveyPos = [], surveyCol = [];
   const splayPos = [];
   const surfacePos = [], surfaceCol = [];
@@ -25,15 +17,15 @@ export function buildCenterline(legs, entranceY) {
       splayPos.push(leg.fromX, leg.fromY, leg.fromZ, leg.toX, leg.toY, leg.toZ);
     } else if (isSurface) {
       surfacePos.push(leg.fromX, leg.fromY, leg.fromZ, leg.toX, leg.toY, leg.toZ);
-      let c = depthColor(leg.fromY, entranceY, depthRange);
+      let c = depthColor(leg.fromY, scale, _c);
       surfaceCol.push(c.r, c.g, c.b);
-      c = depthColor(leg.toY, entranceY, depthRange);
+      c = depthColor(leg.toY, scale, _c);
       surfaceCol.push(c.r, c.g, c.b);
     } else {
       surveyPos.push(leg.fromX, leg.fromY, leg.fromZ, leg.toX, leg.toY, leg.toZ);
-      let c = depthColor(leg.fromY, entranceY, depthRange);
+      let c = depthColor(leg.fromY, scale, _c);
       surveyCol.push(c.r, c.g, c.b);
-      c = depthColor(leg.toY, entranceY, depthRange);
+      c = depthColor(leg.toY, scale, _c);
       surveyCol.push(c.r, c.g, c.b);
     }
   }

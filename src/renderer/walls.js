@@ -3,16 +3,18 @@
 
 import * as THREE from 'three';
 import { computeWalls, SOURCE_INFO, WALL_COLOR } from './wallsGeometry.js';
+import { depthColor } from './depthColor.js';
 
 export { computeWalls, RING_SEGMENTS, SOURCE_INFO, SRC_SCRAP, SRC_SPLAY, SRC_LRUD, SRC_APPROX } from './wallsGeometry.js';
 
 /**
  * Build the Walls layer: generated passage walls plus opaque scrap geometry,
  * sharing one lit material. Colour modes: 'plain' | 'depth' | 'source'.
- * Pass `computed` (a computeWalls() result, e.g. from the worker) to skip
+ * `scale` is the shared depth colour scale (createDepthScale). Pass `computed`
+ * (a computeWalls() result, e.g. from the worker) to skip
  * the expensive step on this thread.
  */
-export function buildWalls(caveData, entranceY = 0, depthRange = 0, computed = null) {
+export function buildWalls(caveData, scale, computed = null) {
   const w = computed ?? computeWalls(caveData);
   const { positions, normals, indices, sources, origin } = w;
   const totalV = positions.length / 3;
@@ -23,8 +25,7 @@ export function buildWalls(caveData, entranceY = 0, depthRange = 0, computed = n
   const palette = SOURCE_INFO.map(s => new THREE.Color(s.color));
   for (let v = 0; v < totalV; v++) {
     const y = positions[v * 3 + 1] + origin[1];
-    const t = depthRange > 0 ? Math.max(0, Math.min(1, (entranceY - y) / depthRange)) : 0;
-    c.setHSL(t * 0.667, 0.85, 0.55);
+    depthColor(y, scale, c, { muted: true });   // paler: lit surface
     depthCol[v * 3] = c.r; depthCol[v * 3 + 1] = c.g; depthCol[v * 3 + 2] = c.b;
     const p = palette[sources[v]];
     srcCol[v * 3] = p.r; srcCol[v * 3 + 1] = p.g; srcCol[v * 3 + 2] = p.b;

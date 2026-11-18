@@ -353,3 +353,16 @@ The code was moved unchanged; only imports and exports were added.
 **Checked:** imports verified; the shortcut/action, render-on-demand and search/legend/hover browser scripts give the same results as before the split.
 
 **Side note (from item 7, not this split):** the walls' data-source counts for Walhalla changed from 3196/0/1277/0 to 3191/0/1281/1 (scrap/splay/LRUD/approx). Scrap points now keep full precision before the coverage test, so 5 of ~4,470 legs fall on the other side of it.
+
+## 2026-11-18 — Shared depth colour scale (CLEANUP item 11)
+
+New `src/renderer/depthColor.js` holds the depth colour scale:
+- `createDepthScale(top, bottom)`
+- `entranceTop(stations)`: the highest entrance, or the highest station when there are none
+- `depthFraction`
+- `depthColor(y, scale, target, { muted })`
+- `depthGradientCss()` for the legend
+
+The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented `muted` option instead of a separate copy. `main.js` computes the scale once and passes it to `buildCenterline(legs, scale)`, `buildScraps(scraps, scale)` and `buildWalls(caveData, scale, computed)`; the legend gets the same top and bottom. `computeEntranceY` in `main.js` and the centerline's own recomputation of the bottom are gone.
+
+**Checked:** the colour attributes of survey lines, scraps and walls are identical to before, value for value, for Walhalla, Riesending.lox and the Maulwurfstunnel `.3d` (a file without entrances, so the highest-station fallback is covered). The legend gradient is the same string as before.
