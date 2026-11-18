@@ -103,7 +103,7 @@ export function createCamera(renderer, scene) {
 
   // Orthographic camera — frustum derived from perspective camera each frame
   const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50000);
-  let isOrtho = false;
+  let isOrtho = true;   // default view mode; toggled with O / the Persp|Ortho switch
 
   function getActiveCamera() {
     return isOrtho ? orthoCamera : camera;

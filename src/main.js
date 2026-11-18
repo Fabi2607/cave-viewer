@@ -47,6 +47,7 @@ const ui = createUI({
     return nowActive;
   },
 });
+ui.setProjLabel(getActiveCamera().isOrthographicCamera);
 
 let currentCenterline = null;
 let currentStations = null;

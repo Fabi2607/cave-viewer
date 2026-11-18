@@ -275,3 +275,7 @@ The hover tooltip and the pinned click label now share one station card (`fillSt
 - Content is set via `textContent`, so station names from files can't inject markup.
 - The click label previously lacked the distance to entrance, and the hover tooltip lacked coordinates.
 - The measurement result (`#measure-label`) uses the same card with an orange accent (`.station-card.pinned.measure`; the accent is set via `--card-accent`). It shows the distance as the heading, then `from → to`, horizontal distance, signed vertical difference (second station relative to the first) and slope. It is centred above the midpoint of the measure line.
+
+## 2026-11-18 — Orthographic by default
+
+The viewer now starts in orthographic projection (`isOrtho = true` in `camera.js`); main.js syncs the Persp|Ortho switch from the active camera after creating the UI. O / the switch still toggle it.
