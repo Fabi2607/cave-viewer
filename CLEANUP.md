@@ -65,7 +65,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Problem:** the measure on/off logic exists three times in `main.js` (button handler, M key, Escape). Keyboard shortcuts are split between `camera.js` (P, E, R) and `main.js` (O, M, Esc).
   - **Fix:** define each action once and have the buttons and keys call it.
 
-- [ ] **10. Split `src/controls/ui.js`.**
+- [x] **10. Split `src/controls/ui.js`.** *Done 2026-11-18: `ui.js` (151 lines) keeps the panel; the widgets moved to `src/controls/ui/`.*
   - **Problem:** at 591 lines it holds the panel, station search, hover card, scale bar and altitude legend.
   - **Fix:** give each of these its own module.
 

@@ -337,3 +337,19 @@ Found while testing: the orientation gizmo's background disc doesn't face the ca
   - Shortcuts now work after clicking a panel button. Before, the focused button swallowed them until the canvas was clicked; the guard now only skips text entry (`isTyping()`).
   - Shortcuts ignore Ctrl/Cmd/Alt, so Ctrl+P (print) and Ctrl+R (reload) no longer also switch the view.
 - **Checked:** in headless Chromium with real key and mouse events, covering every shortcut, the measure button, station picking, Escape, the projection switch, Ctrl+R and typing in the search box.
+
+## 2026-11-18 — `ui.js` split into modules (CLEANUP item 10)
+
+`src/controls/ui.js` went from 591 to 151 lines. It keeps the panel itself (`createUI`: header, View section, layer list). The rest moved to `src/controls/ui/`:
+- `dom.js`: panel DOM builders (rows, switches, buttons, segmented control)
+- `layerControls.js`: walls, terrain and scrap sub-controls
+- `altitudeLegend.js`
+- `scaleBar.js`
+- `stationSearch.js`
+- `stationPicking.js`: hover card and click picking
+
+The code was moved unchanged; only imports and exports were added.
+
+**Checked:** imports verified; the shortcut/action, render-on-demand and search/legend/hover browser scripts give the same results as before the split.
+
+**Side note (from item 7, not this split):** the walls' data-source counts for Walhalla changed from 3196/0/1277/0 to 3191/0/1281/1 (scrap/splay/LRUD/approx). Scrap points now keep full precision before the coverage test, so 5 of ~4,470 legs fall on the other side of it.
