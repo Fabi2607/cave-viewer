@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-export function createCamera(renderer, scene) {
+/**
+ * @param {() => void} requestRender  schedules a frame (the viewer renders on demand)
+ */
+export function createCamera(renderer, scene, requestRender = () => {}) {
   const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 50000);
   camera.position.set(0, 0, 100);
 
@@ -36,19 +39,22 @@ export function createCamera(renderer, scene) {
   let indicatorTarget = 0;
   let indicatorTimer = null;
 
+  controls.addEventListener('change', requestRender);
   controls.addEventListener('start', () => {
     clearTimeout(indicatorTimer);
     indicatorTimer = null;
     indicatorTarget = 0.75;
+    requestRender();
   });
   controls.addEventListener('end', () => {
     clearTimeout(indicatorTimer);
-    indicatorTimer = setTimeout(() => { indicatorTarget = 0; }, 800);
+    indicatorTimer = setTimeout(() => { indicatorTarget = 0; requestRender(); }, 800);
   });
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    requestRender();
   });
 
   function fitToBox(box) {
@@ -130,6 +136,7 @@ export function createCamera(renderer, scene) {
   function toggleOrtho() {
     isOrtho = !isOrtho;
     syncOrtho();
+    requestRender();
     return isOrtho;
   }
 
@@ -138,6 +145,7 @@ export function createCamera(renderer, scene) {
   function setBoundingBox(box) {
     boundingBox = box;
     fitToBox(box);
+    requestRender();
   }
 
   window.addEventListener('keydown', (e) => {
@@ -147,7 +155,9 @@ export function createCamera(renderer, scene) {
       case 'P': camera.up.set(0, 0, -1); setPlanView(boundingBox); break;
       case 'E': camera.up.set(0, 1, 0); setElevationView(boundingBox); break;
       case 'R': camera.up.set(0, 1, 0); fitToBox(boundingBox); break;
+      default: return;
     }
+    requestRender();
   });
 
   function setView(name) {
@@ -157,16 +167,22 @@ export function createCamera(renderer, scene) {
       case 'elevation': camera.up.set(0, 1, 0); setElevationView(boundingBox); break;
       case 'reset':     camera.up.set(0, 1, 0); fitToBox(boundingBox); break;
     }
+    requestRender();
   }
 
+  /** Advance one frame; returns true while the camera or indicator is still animating. */
   function update() {
-    controls.update();
+    const moving = controls.update();   // true while damping is still settling
     syncOrtho();
 
     indicatorGroup.position.copy(controls.target);
     const dist = Math.max(camera.position.distanceTo(controls.target), 0.01);
     indicatorGroup.scale.setScalar(dist * 0.04);
-    indicatorMat.opacity += (indicatorTarget - indicatorMat.opacity) * 0.12;
+    const fade = indicatorTarget - indicatorMat.opacity;
+    if (Math.abs(fade) < 0.003) indicatorMat.opacity = indicatorTarget;
+    else indicatorMat.opacity += fade * 0.12;
+    indicatorGroup.visible = indicatorMat.opacity > 0;
+    return moving || indicatorMat.opacity !== indicatorTarget;
   }
 
   return { camera, controls, setBoundingBox, update, setView, getActiveCamera, toggleOrtho };

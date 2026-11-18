@@ -19,9 +19,13 @@ import { buildStationGraph } from './graph/stationGraph.js';
 // VS Code allows acquireVsCodeApi() only once per webview; later calls throw
 const vscodeApi = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 
+// Render-on-demand state (see requestRender/frame at the end)
+let frameRequested = false;
+const renderStats = { frames: 0 };
+
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
-const { camera, controls, update: updateControls, setBoundingBox, setView, getActiveCamera, toggleOrtho } = createCamera(renderer, scene);
+const { camera, controls, update: updateControls, setBoundingBox, setView, getActiveCamera, toggleOrtho } = createCamera(renderer, scene, requestRender);
 const orientationGizmo = createOrientationGizmo(renderer, camera, controls);
 
 const measureTool = createMeasureTool(scene, getActiveCamera, renderer);
@@ -144,7 +148,7 @@ function loadData(name, buffer) {
     }
 
     if (caveData.surfaces && caveData.surfaces.length > 0) {
-      currentSurfaces = buildSurfaces(caveData.surfaces, caveData.surfaceBitmaps);
+      currentSurfaces = buildSurfaces(caveData.surfaces, caveData.surfaceBitmaps, requestRender);
       scene.add(currentSurfaces);
     }
 
@@ -169,6 +173,7 @@ function loadData(name, buffer) {
       if (!currentWalls) {
         currentWalls = buildWalls(caveData, eY, depthRange, result);
         scene.add(currentWalls);
+        requestRender();
       }
       return currentWalls;
     };
@@ -187,6 +192,7 @@ function loadData(name, buffer) {
       info.textContent = `${caveData.metadata.title} — ${caveData.stations.size} stations, ${surveyLegs} legs${crs}`;
     }
 
+    requestRender();
     emit({ type: 'ready' });
   } catch (err) {
     reportLoadError(name, err, false);
@@ -284,11 +290,12 @@ window.addEventListener('message', (e) => {
     case 'set-view':          setView(msg.view); break;
     case 'highlight-station': highlightStation(msg.name); break;
   }
+  requestRender();
 });
 emit({ type: 'webview-ready' });
 
 // Dev-only debug handle (used by automated visual checks)
-if (import.meta.env.DEV) window.__viewer = { scene, controls, getActiveCamera, getWalls: () => currentWalls };
+if (import.meta.env.DEV) window.__viewer = { scene, controls, getActiveCamera, getWalls: () => currentWalls, requestRender, stats: renderStats };
 
 // Dev: auto-load fixture only when running standalone (not embedded in an iframe)
 if (import.meta.env.DEV && window.self === window.top) {
@@ -302,9 +309,25 @@ if (import.meta.env.DEV && window.self === window.top) {
 const headlight = new THREE.DirectionalLight(0xffffff, 0);
 scene.add(headlight, headlight.target);
 
-function animate() {
-  requestAnimationFrame(animate);
-  updateControls();
+// Render on demand: a frame is drawn only after something may have changed,
+// and frames continue only while the camera or its indicator is animating
+// (damping), so an idle viewer uses no CPU/GPU. Panel and keyboard changes
+// are caught by the document-level listeners below; asynchronous changes
+// (walls built, terrain texture loaded, host messages) call requestRender().
+function requestRender() {
+  if (frameRequested) return;
+  frameRequested = true;
+  requestAnimationFrame(frame);
+}
+for (const type of ['input', 'change', 'click', 'keydown', 'pointerup']) {
+  document.addEventListener(type, requestRender, { passive: true });
+}
+window.addEventListener('resize', requestRender);
+
+function frame() {
+  frameRequested = false;
+  renderStats.frames++;
+  const animating = updateControls();
   if (currentWalls?.visible) {
     headlight.intensity = 0.9;
     headlight.position.copy(getActiveCamera().position);
@@ -316,5 +339,6 @@ function animate() {
   orientationGizmo.render();
   measureTool.update();
   stationInfo.update();
+  if (animating) requestRender();
 }
-animate();
+requestRender();

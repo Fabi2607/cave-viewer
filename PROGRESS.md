@@ -303,3 +303,20 @@ The viewer now starts in orthographic projection (`isOrtho = true` in `camera.js
   Position is the identity because Therion equates are mostly separate records at the same point without a shot (401 points in Untersberg, only 62 joined by a shot), and Survex `.3d` legs carry no names.
 - **Users:** `computeEntranceDistances` and `computeStationDepths` both run on this graph. `main.js` builds it once and passes it in; called without a graph, they build their own.
 - **Result:** every station at the same point now gets the distance to entrance (missing distances 329 → 0 in Untersberg, 202 → 0 in Walhalla). Depths and existing distances of named stations are unchanged (compared station by station against the previous commit).
+
+## 2026-11-18 — Render on demand (CLEANUP item 6)
+
+The continuous `requestAnimationFrame` loop is replaced by `requestRender()` / `frame()` in `main.js`. A frame is drawn only when something may have changed, and frames continue only while `camera.update()` reports animation. That covers OrbitControls damping (`controls.update()` returns true while it settles) and the rotation-indicator fade.
+
+**What triggers a frame:**
+- `controls` change, start and end events
+- view buttons and keys, the projection toggle, fitting the camera to a new file
+- window resize
+- document-level `input`, `change`, `click`, `keydown` and `pointerup` events (all panel controls)
+- host `message` events
+- the walls being added (worker result)
+- a terrain texture finishing loading (`buildSurfaces(…, onChange)`)
+
+**Measured** in headless Chromium with Walhalla, using real input events: 0 frames while idle for 2 s, frames during a drag that stop after settling, and a frame each for a wheel zoom, a layer toggle, a resize and the walls finishing their build. Dev builds expose `window.__viewer.stats.frames` and `requestRender`.
+
+Found while testing: the orientation gizmo's background disc doesn't face the camera (CLEANUP 6b, pre-existing).

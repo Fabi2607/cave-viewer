@@ -9,9 +9,10 @@ export const SURFACE_STEP_DEFAULT = 4; // downsample factor applied to the raw g
  * Attaches a controller at group.userData.controller for live updates.
  * @param {Array} surfaces  Raw surface records from parseLox()
  * @param {Array} surfaceBitmaps  Bitmap records from parseLox()
+ * @param {() => void} [onChange]  called when a texture finishes loading
  * @returns {THREE.Group}
  */
-export function buildSurfaces(surfaces, surfaceBitmaps = []) {
+export function buildSurfaces(surfaces, surfaceBitmaps = [], onChange = () => {}) {
   const group = new THREE.Group();
   group.name = 'surfaces';
   if (!surfaces || surfaces.length === 0) return group;
@@ -41,6 +42,7 @@ export function buildSurfaces(surfaces, surfaceBitmaps = []) {
         item.savedMap = tex;
         mat.map = tex;
         mat.needsUpdate = true;
+        onChange();
       });
     }
 

@@ -39,7 +39,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Problem:** legs carry only coordinates. The walls code (`wallsGeometry.js`), `entranceDistance.js` and `stationDepth.js` each rebuild the connections by matching positions, in three different ways. Items 3 and 4 both stem from this.
   - **Fix:** have both parsers give each leg `from` and `to` station references, and give stations an anonymous flag. Build the station graph once and share it.
 
-- [ ] **6. The viewer redraws every frame, even when nothing changes.**
+- [x] **6. The viewer redraws every frame, even when nothing changes.** *Fixed 2026-11-18: render on demand; 0 frames while idle.*
   - **Problem:** `animate()` renders continuously.
   - **Effect:** constant CPU, GPU and battery use, all the more in VS Code, where the plugin keeps hidden tabs alive (`retainContextWhenHidden`).
   - **Fix:** draw only when the camera, a layer, the walls or the window size change. The camera's smooth slow-down needs frames after each move until it settles.
@@ -53,6 +53,11 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
   - **Problem:** `clearScene()` frees geometry, but not the materials of the survey lines, stations and scraps, and not the terrain textures (`CanvasTexture` in `surfaces.js`).
   - **Effect:** each reload of a file with terrain keeps the decoded images in GPU memory.
   - **Fix:** dispose materials and their textures as well.
+
+- [ ] **6b. The orientation gizmo's background disc doesn't face the camera.** *Found 2026-11-18 while testing item 6.*
+  - **Problem:** the disc in `orientationGizmo.js` is fixed at z = −2 in the gizmo scene, but the gizmo camera follows the main camera's direction.
+  - **Effect:** after rotating the view, the disc is seen at an angle and shrinks to a sliver. This already happened before item 6.
+  - **Fix:** turn the disc toward the gizmo camera on every render.
 
 ## Priority 3: maintainability
 
