@@ -4,8 +4,7 @@ import { buildCenterline } from './renderer/centerline.js';
 import { buildStations } from './renderer/stations.js';
 import { createCamera } from './controls/camera.js';
 import { createUI } from './controls/ui.js';
-import { parseSurvex3d } from './parsers/survex3d.js';
-import { parseLox } from './parsers/therionlox.js';
+import { parseCaveFile } from './parsers/index.js';
 import { buildScraps } from './renderer/scraps.js';
 import { buildSurfaces } from './renderer/surfaces.js';
 import { buildWalls } from './renderer/walls.js';
@@ -110,11 +109,16 @@ function computeEntranceY(stations) {
 }
 
 function loadData(name, buffer) {
+  // Parse before clearing, so a bad file leaves the current cave on screen
+  let caveData;
+  try {
+    caveData = parseCaveFile(name, buffer);
+  } catch (err) {
+    reportLoadError(name, err, !!currentCenterline);
+    return;
+  }
   try {
     clearScene();
-
-    const isLox = typeof name === 'string' && name.toLowerCase().endsWith('.lox');
-    const caveData = isLox ? parseLox(buffer) : parseSurvex3d(buffer);
     const eY = computeEntranceY(caveData.stations);
     let minY = Infinity;
     for (const leg of caveData.legs) minY = Math.min(minY, leg.fromY, leg.toY);
@@ -174,6 +178,7 @@ function loadData(name, buffer) {
 
     const info = document.getElementById('info');
     if (info) {
+      info.classList.remove('error');
       const surveyLegs = caveData.legs.filter(l => !(l.flags & 0x05)).length;
       const crs = caveData.metadata.coordSys ? ` — CRS ${caveData.metadata.coordSys}` : '';
       info.textContent = `${caveData.metadata.title} — ${caveData.stations.size} stations, ${surveyLegs} legs${crs}`;
@@ -181,8 +186,20 @@ function loadData(name, buffer) {
 
     emit({ type: 'ready' });
   } catch (err) {
-    emit({ type: 'load-error', message: err.message });
+    reportLoadError(name, err, false);
   }
+}
+
+// Show a failed load in the info bar and the console, and tell the host
+function reportLoadError(name, err, keptPrevious) {
+  console.error(`cave-viewer: could not open ${name}:`, err);
+  const info = document.getElementById('info');
+  if (info) {
+    const kept = keptPrevious ? ' (still showing the previous file)' : '';
+    info.textContent = `Could not open ${name || 'file'}: ${err.message}${kept}`;
+    info.classList.add('error');
+  }
+  emit({ type: 'load-error', message: err.message });
 }
 
 function onStationClick(st) {

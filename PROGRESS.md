@@ -283,3 +283,11 @@ The viewer now starts in orthographic projection (`isOrtho = true` in `camera.js
 ## 2026-11-18 — VS Code API acquired once (CLEANUP item 1)
 
 `emit()` called `acquireVsCodeApi()` for every message, and VS Code throws on the second call. So only `webview-ready` ever reached the plugin: `ready`, `load-error` and `station-clicked` threw instead, which meant the status bar never showed the clicked station. `main.js` now acquires the API once at startup and reuses it, and no longer passes the stray `'*'` (VS Code's second argument is a transfer list, not a target origin). Verified in headless Chromium with a fake API that throws on a second acquire, like VS Code: the old code delivered only `webview-ready` and threw twice; the fixed code delivers `webview-ready`, `ready` and `station-clicked` without errors.
+
+## 2026-11-18 — Load errors are visible (CLEANUP item 2)
+
+- **Visible errors:** `loadData()` reports failures via `reportLoadError()`. It logs them with `console.error`, shows them in the info bar (red style) and still posts `load-error` to the host.
+- **Parse before clearing:** a file that fails to parse leaves the current cave on screen, and the message says so.
+- **Format detection:** `src/parsers/index.js` (`parseCaveFile`) picks the parser by content: the `Survex 3D Image File` header means .3d, anything else is tried as .lox. Clear messages for empty files, non-Survex `.3d` files and unknown file types.
+- **`.lox` validation:** `parseLox` now checks the structure. The first chunk type must be known, every known chunk type must have its fixed record size, and the chunks must exactly fill the file. Otherwise it reports "Not a Therion .lox file" or "The .lox file is truncated or damaged" instead of reading garbage. Unknown chunk types are still skipped as a whole.
+- **Checked:** all 13 real survey files under `~/Caving` and the test data still open. 8 new tests in `test/parsers/index.test.js`.

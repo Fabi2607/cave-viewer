@@ -14,7 +14,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
     - `station-clicked` never reaches VS Code, so the plugin's status bar (clicked station and its depth) has never worked.
   - **Fix:** call `acquireVsCodeApi()` once at startup and reuse the result.
 
-- [ ] **2. Failed loads are silent in the browser.**
+- [x] **2. Failed loads are silent in the browser.** *Fixed 2026-11-18: errors shown and logged, parse before clearing, `.lox` structure validated.*
   - **Problem:** `loadData()` clears the scene before parsing. On an error it only posts `load-error` to the host page; it doesn't log it or show it.
   - **Effect:** standalone and on GitHub Pages, the user sees an empty view, and the bottom bar still describes the previous file.
   - **Fix:**

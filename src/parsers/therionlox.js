@@ -22,6 +22,15 @@ const CHUNK_SCRAP      = 4;
 const CHUNK_SURFACE    = 5;
 const CHUNK_SURFACEBMP = 6;
 
+// Record size in bytes per chunk type (fixed by the format)
+const RECORD_SIZE = {
+  [CHUNK_SURVEY]: 24, [CHUNK_STATION]: 52, [CHUNK_SHOT]: 92,
+  [CHUNK_SCRAP]: 32, [CHUNK_SURFACE]: 68, [CHUNK_SURFACEBMP]: 64,
+};
+
+const NOT_LOX = 'Not a Therion .lox file';
+const DAMAGED = 'The .lox file is truncated or damaged';
+
 // Station flags (lxFile.h)
 const STN_SURFACE  = 0x01;
 const STN_ENTRANCE = 0x02;
@@ -61,8 +70,14 @@ export function parseLox(arrayBuffer) {
   const surfaces      = [];  // { surveyId, nx, ny, altPtr, originX, originY, xStepX, xStepY, yStepX, yStepY, dataBytes }
   const surfaceBitmaps = []; // { surveyId, bmpPtr, originX, originY, xAxisX, xAxisY, yAxisX, yAxisY, dataBytes }
 
-  // Parse all chunks
-  while (pos + 16 <= len) {
+  // Parse all chunks. A valid file is a sequence of chunks that exactly fills
+  // it, and every known chunk type has its fixed record size. Anything else
+  // is a different or truncated file, so fail with a clear message instead of
+  // reading garbage.
+  if (len < 16) throw new Error(`${NOT_LOX} (too short)`);
+  if (!RECORD_SIZE[buf.getUint32(0, true)]) throw new Error(NOT_LOX);
+  while (pos < len) {
+    if (pos + 16 > len) throw new Error(`${DAMAGED} (incomplete chunk header at byte ${pos})`);
     const type     = u32();
     const recSize  = u32();   // total bytes for all records in this chunk
     const recCount = u32();
@@ -72,7 +87,10 @@ export function parseLox(arrayBuffer) {
     const dataStart = recStart + recSize;
     const chunkEnd  = dataStart + dataSize;
 
-    if (chunkEnd > len) break;
+    if (chunkEnd > len) throw new Error(`${DAMAGED} (chunk at byte ${recStart - 16} runs past the end)`);
+    if (RECORD_SIZE[type] && recSize !== recCount * RECORD_SIZE[type]) {
+      throw new Error(`${DAMAGED} (chunk type ${type} at byte ${recStart - 16} has a bad record size)`);
+    }
 
     const dataBytes = bytes.subarray(dataStart, chunkEnd);
 
@@ -152,12 +170,10 @@ export function parseLox(arrayBuffer) {
           surfaceBitmaps.push({ surveyId, bmpPtr, originX, originY, xAxisX, xAxisY, yAxisX, yAxisY, dataBytes });
           break;
         }
-        default: {
-          // Skip unknown record types by advancing by the average record size
-          if (recCount > 0) pos += Math.floor(recSize / recCount);
+        default:
           break;
-        }
       }
+      if (!RECORD_SIZE[type]) break;   // unknown chunk type: skipped as a whole below
     }
 
     pos = chunkEnd;
