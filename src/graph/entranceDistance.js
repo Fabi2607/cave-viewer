@@ -1,81 +1,42 @@
 // Shortest along-passage distance from every station to its nearest entrance.
 //
-// The survey forms a weighted graph: stations are nodes, legs are edges whose
-// weight is the leg's 3D length. Running a single multi-source Dijkstra seeded
-// with every entrance station yields, in one pass, the nearest-entrance
-// distance for all reachable stations.
+// Runs on the shared station graph (stationGraph.js): legs are edges weighted
+// by their 3D length, splays are ignored, and surface legs count as paths.
+// One multi-source Dijkstra seeded with every entrance node gives the
+// nearest-entrance distance for all reachable stations. Stations at the same
+// position (equates) share a node and therefore the same distance.
 
-const LEG_SPLAY    = 0x04; // wall rays — not part of the connected network
-const STN_ENTRANCE = 0x04;
-
-// Quantise coordinates to mm so a leg's endpoint matches its station. Both
-// derive from the same integer-cm source via the same transform, so this is
-// effectively exact and only guards against float drift.
-function coordKey(x, y, z) {
-  return `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
-}
+import { buildStationGraph, perStation } from './stationGraph.js';
 
 /**
  * @param {Map<string,{x,y,z,flags}>} stations
  * @param {Array<{fromX,fromY,fromZ,toX,toY,toZ,flags}>} legs
+ * @param {object} [graph]  prebuilt buildStationGraph(stations, legs)
  * @returns {Map<string, number>} station name → metres to nearest entrance
  *   (along passages). Stations not connected to any entrance are absent.
  */
-export function computeEntranceDistances(stations, legs) {
-  const dist = new Map();
-  if (!stations || stations.size === 0) return dist;
-
-  // Map each coordinate back to a station name so legs (which carry only
-  // coordinates) can be resolved to graph nodes.
-  const coordToName = new Map();
-  for (const [name, st] of stations) {
-    coordToName.set(coordKey(st.x, st.y, st.z), name);
-  }
-
-  // Build undirected adjacency list keyed by station name.
-  const adj = new Map();
-  const addEdge = (a, b, w) => {
-    let list = adj.get(a);
-    if (!list) adj.set(a, (list = []));
-    list.push({ to: b, w });
-  };
-  for (const leg of legs) {
-    if (leg.flags & LEG_SPLAY) continue;
-    const a = coordToName.get(coordKey(leg.fromX, leg.fromY, leg.fromZ));
-    const b = coordToName.get(coordKey(leg.toX, leg.toY, leg.toZ));
-    if (a === undefined || b === undefined || a === b) continue;
-    const dx = leg.toX - leg.fromX, dy = leg.toY - leg.fromY, dz = leg.toZ - leg.fromZ;
-    const w = Math.hypot(dx, dy, dz);
-    addEdge(a, b, w);
-    addEdge(b, a, w);
-  }
-
-  // Seed the heap with every entrance station at distance 0.
+export function computeEntranceDistances(stations, legs, graph = buildStationGraph(stations, legs)) {
+  const dist = new Array(graph.size);
   const heap = new MinHeap();
-  for (const [name, st] of stations) {
-    if (st.flags & STN_ENTRANCE) {
-      dist.set(name, 0);
-      heap.push(name, 0);
-    }
+  for (let n = 0; n < graph.size; n++) {
+    if (graph.entrance[n]) { dist[n] = 0; heap.push(n, 0); }
   }
 
   // Standard Dijkstra. The heap may hold stale entries (we never decrease-key);
   // we skip any popped node whose recorded distance is already smaller.
   while (heap.size > 0) {
     const { value: u, key: d } = heap.pop();
-    if (d > (dist.get(u) ?? Infinity)) continue;
-    const neighbours = adj.get(u);
-    if (!neighbours) continue;
-    for (const { to, w } of neighbours) {
+    if (d > dist[u]) continue;
+    for (const { to, w } of graph.edges[u]) {
       const nd = d + w;
-      if (nd < (dist.get(to) ?? Infinity)) {
-        dist.set(to, nd);
+      if (!(nd >= dist[to])) {
+        dist[to] = nd;
         heap.push(to, nd);
       }
     }
   }
 
-  return dist;
+  return perStation(graph, dist);
 }
 
 // Minimal binary min-heap keyed by numeric distance.

@@ -22,20 +22,20 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
     - Consider parsing before clearing, so a bad file leaves the old cave in place.
     - Make `parseLox` check that the file really is a `.lox`. Today any bytes are accepted, which produces garbage or an obscure crash.
 
-- [ ] **3. The `.lox` parser drops stations whose names collide.**
+- [x] **3. The `.lox` parser drops stations whose names collide.** *Fixed 2026-11-18: anonymous stations are left out of the station map, as in the Survex parser. Correction: all 2,701 lost records were anonymous splay ends and no named station was lost. The visible effect was 10 junk stations such as `motorway.-`, which were counted, searchable and hoverable.*
   - **Problem:** `stationMap` is keyed by full name. All unnamed stations in a survey (splay ends named `-` or `.`) overwrite each other.
   - **Measured:** Untersberg.lox has 23,442 station records and keeps 20,741. RDm_Walhalla.lox has 6,553 and keeps 4,595.
   - **Effect:** the "N stations" count is off, and the stations that survive are an arbitrary pick.
   - **Fix:** key stations by id. Mark anonymous stations so they don't appear in the count or the search. See item 5.
 
-- [ ] **4. Some stations have no distance to entrance.**
+- [x] **4. Some stations have no distance to entrance.** *Fixed 2026-11-18: missing distances among same-point stations went from 329 to 0 (Untersberg) and from 202 to 0 (Walhalla).*
   - **Problem:** `src/graph/entranceDistance.js` maps each position back to a single station name, so only one of several stations at the same point (equates) gets a distance.
   - **Measured:** 329 stations in Untersberg and 202 in Walhalla show no "To entrance" row, although a station at the same point has one.
   - **Fix:** see item 5. Short term: key the graph by position, as `stationDepth.js` does.
 
 ## Priority 2: architecture and performance
 
-- [ ] **5. Legs don't record which stations they connect.**
+- [x] **5. Legs don't record which stations they connect.** *Done 2026-11-18, differently than suggested: `src/graph/stationGraph.js` builds one position-based graph that the entrance distances and the station depths share (built once in `main.js`). Position is the right identity: in Untersberg, 401 points hold several equated stations and only 62 of those are joined by a shot, and `.3d` legs carry no names. The walls code still builds its own graph in the worker.*
   - **Problem:** legs carry only coordinates. The walls code (`wallsGeometry.js`), `entranceDistance.js` and `stationDepth.js` each rebuild the connections by matching positions, in three different ways. Items 3 and 4 both stem from this.
   - **Fix:** have both parsers give each leg `from` and `to` station references, and give stations an anonymous flag. Build the station graph once and share it.
 

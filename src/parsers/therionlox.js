@@ -196,14 +196,17 @@ export function parseLox(arrayBuffer) {
   }
   for (const s of surveys) buildSurveyPath(s.id);
 
-  // Build station map: full name → {x, y, z, flags}
+  // Build station map: full name → {x, y, z, flags}. Anonymous stations
+  // (Therion '-' / '.', stored with an empty or '-' name) are splay ends; like
+  // the Survex parser, leave them out of the map, since their names would collide
+  // within a survey. Legs still reach them through stationById.
   const stationMap = new Map();
   const stationById = new Map();
   for (const st of stations) {
     const sName = surveyName.get(st.surveyId) ?? '';
     const fullName = sName ? `${sName}.${st.name}` : st.name;
-    stationMap.set(fullName, { x: st.x, y: st.y, z: st.z, flags: st.flags });
     stationById.set(st.id, { x: st.x, y: st.y, z: st.z, name: fullName });
+    if (!isAnonymousName(st.name)) stationMap.set(fullName, { x: st.x, y: st.y, z: st.z, flags: st.flags });
   }
 
   // Build LRUD map: stationName → {l, r, u, d} from shot endpoints
@@ -297,6 +300,10 @@ export function parseLox(arrayBuffer) {
   const title = rootSurvey ? (rootSurvey.title || rootSurvey.name || 'Cave Survey') : 'Cave Survey';
 
   return { stations: stationMap, legs, lrud, scraps: scrapMeshes, surfaces: surfaceMeshes, surfaceBitmaps: surfaceBitmapData, metadata: { title } };
+}
+
+function isAnonymousName(name) {
+  return name === '' || name === '-' || name === '.';
 }
 
 function accumLRUD(map, name, l, r, u, d, dir) {

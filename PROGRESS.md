@@ -291,3 +291,15 @@ The viewer now starts in orthographic projection (`isOrtho = true` in `camera.js
 - **Format detection:** `src/parsers/index.js` (`parseCaveFile`) picks the parser by content: the `Survex 3D Image File` header means .3d, anything else is tried as .lox. Clear messages for empty files, non-Survex `.3d` files and unknown file types.
 - **`.lox` validation:** `parseLox` now checks the structure. The first chunk type must be known, every known chunk type must have its fixed record size, and the chunks must exactly fill the file. Otherwise it reports "Not a Therion .lox file" or "The .lox file is truncated or damaged" instead of reading garbage. Unknown chunk types are still skipped as a whole.
 - **Checked:** all 13 real survey files under `~/Caving` and the test data still open. 8 new tests in `test/parsers/index.test.js`.
+
+## 2026-11-18 — Shared station graph (CLEANUP items 3–5)
+
+- **Anonymous stations:** the `.lox` parser leaves anonymous stations (names `''`, `-` or `.`) out of the station map, as the Survex parser already did. In Untersberg all 2,701 colliding records were splay ends that no normal shot uses; leaving them out removes 10 junk entries such as `riesending.motorway.-`. Both fixture formats now list the same 42 stations.
+- **Shared graph:** new `src/graph/stationGraph.js` (`buildStationGraph`, `perStation`) builds one position-based station graph:
+  - all station names at a point share a node
+  - non-splay legs are edges, with length and a surface flag
+  - splays are kept apart
+
+  Position is the identity because Therion equates are mostly separate records at the same point without a shot (401 points in Untersberg, only 62 joined by a shot), and Survex `.3d` legs carry no names.
+- **Users:** `computeEntranceDistances` and `computeStationDepths` both run on this graph. `main.js` builds it once and passes it in; called without a graph, they build their own.
+- **Result:** every station at the same point now gets the distance to entrance (missing distances 329 → 0 in Untersberg, 202 → 0 in Walhalla). Depths and existing distances of named stations are unchanged (compared station by station against the previous commit).

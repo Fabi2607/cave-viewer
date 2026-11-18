@@ -76,3 +76,17 @@ describe('computeEntranceDistances', () => {
     }
   });
 });
+
+describe('computeEntranceDistances on equated stations', () => {
+  it('gives every name at the same point the same distance', () => {
+    const E = { x: 0, y: 0, z: 0, flags: ENT };
+    const A1 = { x: 5, y: 0, z: 0, flags: 0 };
+    const A2 = { x: 5, y: 0, z: 0, flags: 0 };   // equated with A1, no shot between them
+    const B = { x: 5, y: 7, z: 0, flags: 0 };
+    const stations = new Map([['E', E], ['a.1', A1], ['b.1', A2], ['B', B]]);
+    const d = computeEntranceDistances(stations, [leg(E, A1), leg(A2, B)]);
+    expect(d.get('a.1')).toBeCloseTo(5);
+    expect(d.get('b.1')).toBeCloseTo(5);
+    expect(d.get('B')).toBeCloseTo(12);
+  });
+});

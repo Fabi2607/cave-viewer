@@ -33,9 +33,11 @@ describe('Maulwurfstunnel_Seitengang.lox', () => {
 
   // .lox stores the same survey as Maulwurfstunnel_Seitengang.3d:
   // 42 survey legs, 213 splays — matches dump3d output for this cave.
-  // .lox adds 1 extra origin station vs .3d (43 total).
+  // Anonymous splay-end stations are not in the map (as in the .3d parser),
+  // so both formats list the same 42 named stations.
   it('station count matches expected', () => {
-    expect(result.stations.size).toBe(43);
+    expect(result.stations.size).toBe(42);
+    for (const name of result.stations.keys()) expect(name).not.toMatch(/\.(-|\.)?$/);
   });
 
   it('returns legs array', () => {

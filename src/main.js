@@ -14,6 +14,7 @@ import { createMeasureTool } from './controls/measure.js';
 import { createStationInfo } from './controls/stationInfo.js';
 import { computeEntranceDistances } from './graph/entranceDistance.js';
 import { computeStationDepths } from './graph/stationDepth.js';
+import { buildStationGraph } from './graph/stationGraph.js';
 
 // VS Code allows acquireVsCodeApi() only once per webview; later calls throw
 const vscodeApi = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
@@ -124,11 +125,13 @@ function loadData(name, buffer) {
     for (const leg of caveData.legs) minY = Math.min(minY, leg.fromY, leg.toY);
     const depthRange = eY - minY;
 
-    const entranceDist = computeEntranceDistances(caveData.stations, caveData.legs);
+    // One station graph (stations at the same point share a node) for both analyses
+    const graph = buildStationGraph(caveData.stations, caveData.legs);
+    const entranceDist = computeEntranceDistances(caveData.stations, caveData.legs, graph);
 
     currentCenterline = buildCenterline(caveData.legs, eY);
     // Depth below the highest station of each station's own cave system
-    const depths = computeStationDepths(caveData.stations, caveData.legs);
+    const depths = computeStationDepths(caveData.stations, caveData.legs, graph);
     currentStations   = buildStations(caveData.stations, depths, entranceDist);
     stationsRef = currentStations;
 
