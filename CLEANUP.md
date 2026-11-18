@@ -6,7 +6,7 @@ Data references: Untersberg.lox (`~/Caving/Projects/Riesending-Therion/output/`)
 
 ## Priority 1: bugs users hit today
 
-- [ ] **1. The VS Code plugin only gets the viewer's first message.**
+- [x] **1. The VS Code plugin only gets the viewer's first message.** *Fixed 2026-11-18: acquired once at startup.*
   - **Problem:** `emit()` (`src/main.js`) calls `acquireVsCodeApi()` on every message. VS Code allows one call per webview; later calls throw "An instance of the VS Code API has already been acquired" (VS Code `webview/browser/pre/index.html`).
   - **Effect:**
     - `webview-ready` works.

@@ -16,6 +16,9 @@ import { createStationInfo } from './controls/stationInfo.js';
 import { computeEntranceDistances } from './graph/entranceDistance.js';
 import { computeStationDepths } from './graph/stationDepth.js';
 
+// VS Code allows acquireVsCodeApi() only once per webview; later calls throw
+const vscodeApi = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
+
 const canvas = document.querySelector('canvas');
 const { renderer, scene } = createScene(canvas);
 const { camera, controls, update: updateControls, setBoundingBox, setView, getActiveCamera, toggleOrtho } = createCamera(renderer, scene);
@@ -222,13 +225,8 @@ function highlightStation(stationName) {
 }
 
 function emit(msg) {
-  if (typeof acquireVsCodeApi === "function") {
-    acquireVsCodeApi().postMessage(msg, '*')
-  }else {
-    window.parent.postMessage(msg, '*');
-  }
-
-    
+  if (vscodeApi) vscodeApi.postMessage(msg);
+  else window.parent.postMessage(msg, '*');
 }
 
 window.addEventListener('keydown', (e) => {
