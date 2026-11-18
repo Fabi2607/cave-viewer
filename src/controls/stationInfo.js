@@ -1,9 +1,35 @@
 import * as THREE from 'three';
 
+/**
+ * Fill a station card (shared by the hover tooltip and the pinned click label):
+ * name, depth, distance to the nearest entrance and coordinates.
+ */
+export function fillStationCard(el, st) {
+  el.replaceChildren();
+  const name = document.createElement('div');
+  name.className = 'card-name';
+  name.textContent = st.name;
+  const grid = document.createElement('dl');
+  const row = (label, value) => {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    grid.append(dt, dd);
+  };
+  row('Depth', `${st.depth.toFixed(1)} m`);
+  if (st.entranceDistance != null) row('To entrance', `${Math.round(st.entranceDistance).toLocaleString()} m`);
+  // Survey convention: East = +x, North = -z, Altitude = +y
+  row('E / N', `${st.x.toFixed(1)} / ${(-st.z).toFixed(1)}`);
+  row('Altitude', `${st.y.toFixed(1)} m`);
+  el.append(name, grid);
+}
+
 export function createStationInfo(scene, getCamera, renderer) {
   let anchor = null;
   let markerGroup = null;
   let labelEl = null;
+  let shownName = null;
 
   function clear() {
     if (markerGroup) {
@@ -13,12 +39,14 @@ export function createStationInfo(scene, getCamera, renderer) {
     }
     if (labelEl) labelEl.style.display = 'none';
     anchor = null;
+    shownName = null;
   }
 
   function ensureLabel() {
     if (!labelEl) {
       labelEl = document.createElement('div');
       labelEl.id = 'station-info';
+      labelEl.className = 'station-card pinned';
       document.body.appendChild(labelEl);
     }
     return labelEl;
@@ -41,7 +69,7 @@ export function createStationInfo(scene, getCamera, renderer) {
     const sx = (v.x * 0.5 + 0.5) * rect.width  + rect.left;
     const sy = (-v.y * 0.5 + 0.5) * rect.height + rect.top;
     labelEl.style.left = sx + 'px';
-    labelEl.style.top  = (sy - 34) + 'px';
+    labelEl.style.top  = sy + 'px';
   }
 
   function show(st) {
@@ -49,14 +77,8 @@ export function createStationInfo(scene, getCamera, renderer) {
     anchor = new THREE.Vector3(st.x, st.y, st.z);
     addMarker(st);
     const el = ensureLabel();
-    // Survey convention: East = +x, North = -z, Elevation = +y
-    const east  = st.x;
-    const north = -st.z;
-    const elev  = st.y;
-    el.innerHTML =
-      `<span class="station-info-name">${st.name}</span>` +
-      `<span class="station-info-sub">E ${east.toFixed(1)}  N ${north.toFixed(1)}  Z ${elev.toFixed(1)} m</span>` +
-      `<span class="station-info-sub">Depth ${st.depth.toFixed(1)} m</span>`;
+    fillStationCard(el, st);
+    shownName = st.name;
     el.style.display = 'block';
     updateLabelPosition();
   }
@@ -64,6 +86,7 @@ export function createStationInfo(scene, getCamera, renderer) {
   return {
     show,
     clear,
+    isShown: (name) => shownName === name,
     update: updateLabelPosition,
     dispose() {
       clear();

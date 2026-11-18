@@ -266,3 +266,12 @@ Untersberg.lox (20.7k stations, 27 ms): the Riesending maximum is now 1151 m (pr
 Unchanged: the depth *colouring* (centerline, scraps, walls) still uses one file-wide altitude scale.
 
 **Altitude legend** (`#altitude-legend`, top right): shows the colour scale used for survey legs, scraps and walls in depth mode. It runs from the highest entrance (red) to the lowest survey point (blue), with round-number ticks in between. The gradient is sampled from the same HSL mapping as `depthColor()`. Set via `ui.setAltitudeRange(top, bottom)`; hidden when the range is empty.
+
+## 2026-11-18 — Unified station cards
+
+The hover tooltip and the pinned click label now share one station card (`fillStationCard` in `stationInfo.js`, `.station-card` styles). It shows the name, depth, distance to the nearest entrance, E/N coordinates and altitude.
+- Hover: follows the cursor and flips to the other side at window edges. It is not shown for the station that is already pinned, and it draws above the pinned card.
+- Click: the card is centred above the station, with an accent border and a pointer.
+- Content is set via `textContent`, so station names from files can't inject markup.
+- The click label previously lacked the distance to entrance, and the hover tooltip lacked coordinates.
+- The measurement result (`#measure-label`) uses the same card with an orange accent (`.station-card.pinned.measure`; the accent is set via `--card-accent`). It shows the distance as the heading, then `from → to`, horizontal distance, signed vertical difference (second station relative to the first) and slope. It is centred above the midpoint of the measure line.

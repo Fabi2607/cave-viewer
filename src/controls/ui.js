@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { SURFACE_STEP_DEFAULT, SURFACE_OPACITY } from '../renderer/surfaces.js';
 import { SOURCE_INFO } from '../renderer/walls.js';
+import { fillStationCard } from './stationInfo.js';
 
 const COLLAPSED_KEY = 'cave-viewer.panel-collapsed';
 
-export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, toggleOrtho, setView, onOpenFile, onMeasureToggle }) {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, toggleOrtho, setView, onOpenFile, onMeasureToggle, isPinned }) {
   // Panel: header (title + collapse) and a body rebuilt on every file load
   const panel = el('div', { id: 'toolbar' });
   const header = el('div', { className: 'panel-header' });
@@ -72,7 +73,7 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   const altitudeLegend = createAltitudeLegend();
 
   const clickRef = { fn: onStationClick };
-  createTooltip(camera, controls, renderer, getCamera, getStations, clickRef, onEmptyClick);
+  createTooltip(camera, controls, renderer, getCamera, getStations, clickRef, onEmptyClick, isPinned);
 
   const search = createSearchBox(getStations, clickRef, onHighlight);
 
@@ -528,9 +529,10 @@ function createSearchBox(getStations, clickRef, onHighlight) {
 // Station tooltip + click
 // ---------------------------------------------------------------------------
 
-function createTooltip(camera, controls, renderer, getCamera, getStations, clickRef, onEmptyClick) {
+function createTooltip(camera, controls, renderer, getCamera, getStations, clickRef, onEmptyClick, isPinned) {
   const el = document.createElement('div');
   el.id = 'tooltip';
+  el.className = 'station-card';
   document.body.appendChild(el);
 
   const raycaster = new THREE.Raycaster();
@@ -558,19 +560,20 @@ function createTooltip(camera, controls, renderer, getCamera, getStations, click
 
   renderer.domElement.addEventListener('mousemove', (e) => {
     const hits = hitTest(e);
-    if (hits.length) {
-      const { name, depth, entranceDistance } = hits[0].object.userData.stations[hits[0].index];
-      const distLabel = entranceDistance != null ? `  ${entranceDistance.toFixed(0)} m to entrance` : '';
-      el.textContent = `${name}  -${depth.toFixed(0)} m${distLabel}`;
-      el.style.display = 'block';
-      el.style.left = (e.clientX + 14) + 'px';
-      el.style.top  = (e.clientY - 24) + 'px';
-    } else {
-      el.style.display = 'none';
-    }
+    const st = hits.length ? hits[0].object.userData.stations[hits[0].index] : null;
+    // The pinned card already shows this station
+    if (!st || isPinned?.(st.name)) { el.style.display = 'none'; el.dataset.name = ''; return; }
+    if (el.dataset.name !== st.name) { fillStationCard(el, st); el.dataset.name = st.name; }
+    el.style.display = 'block';
+    // Beside the cursor, flipped to the other side near the window edges
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const x = e.clientX + 14 + w > window.innerWidth ? e.clientX - 14 - w : e.clientX + 14;
+    const y = Math.min(Math.max(4, e.clientY - h / 2), window.innerHeight - h - 4);
+    el.style.left = x + 'px';
+    el.style.top  = y + 'px';
   });
 
-  renderer.domElement.addEventListener('mouseleave', () => { el.style.display = 'none'; });
+  renderer.domElement.addEventListener('mouseleave', () => { el.style.display = 'none'; el.dataset.name = ''; });
 
   let downX = 0, downY = 0;
   renderer.domElement.addEventListener('pointerdown', (e) => {

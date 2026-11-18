@@ -31,6 +31,7 @@ const ui = createUI({
   getStations: () => stationsRef,
   onStationClick,
   onEmptyClick: () => stationInfo.clear(),
+  isPinned: (name) => stationInfo.isShown(name),
   onHighlight: highlightStations,
   toggleOrtho,
   setView,
