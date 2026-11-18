@@ -224,3 +224,20 @@ Tests: `test/renderer/walls.test.js` (synthetic splay/LRUD/approx/junction cases
 - Measured on RDm_Walhalla.lox (headless Chromium, built bundle): the longest frame stall drops from 417 ms (main thread) to 100 ms (worker). The remainder is mesh assembly, normals and GPU upload on the main thread.
 - **CSP:** with the VSCode webview CSP (`script-src ${cspSource}`, no `worker-src`), `blob:` workers are blocked, so the fallback is used. Adding `worker-src blob:` to the CSP in `therion-vscode-plugin/src/CaveViewerEditorProvider.ts` enables the worker there. Verified the fallback with an equivalent CSP.
 - The bundle grows by ~110 kB (+33 kB gzip): the worker carries its own Three.js subset (`Vector3`/`ConvexHull` pull in Matrix4, Quaternion, …). `chunkSizeWarningLimit` raised to 750 kB.
+
+## 2026-11-18 — Natural-looking walls
+
+**Dark triangular patches.** Cause: Therion scrap meshes have inconsistent triangle winding (and duplicated vertices), so smoothed vertex normals cancelled out between neighbours. `cleanScrap()` now welds vertices (5 mm), drops degenerate triangles, flips triangles to match their neighbours (BFS over shared edges) and orients each connected component outward (positive signed volume). Normals are computed in the worker (area-weighted). Junction hulls reuse the ring vertices, so they are welded to their tubes.
+
+**Irregular walls:**
+- Tubes get intermediate rings every ~max(1 m, passage radius) (≤ 4 m), interpolated between station profiles.
+- Scraps are refined with conforming longest-edge bisection (`subdivideLongEdges`: marked edges are split on both sides via shared midpoints, so there are no T-junctions or cracks). The edge length comes from a ~500k-triangle budget (≥ 0.8 m).
+- Every vertex is displaced along its normal by 3-octave Perlin fbm. Amplitude is 12 % of the local passage size (ring radius for tubes; distance to nearest station for scraps), clamped to 3–80 cm, with the wavelength scaling alongside. Deterministic (fixed seed).
+- Shader: `MeshStandardMaterial` with `onBeforeCompile` adds procedural bump (value-noise fbm, derivative-based normal perturbation) and low-frequency tone variation. Octaves fade out below pixel size to avoid shimmer.
+- Geometry is now relative to a rounded bounding-box origin (`mesh.position = origin`), keeping Float32 vertices and shader noise precise at UTM coordinates.
+
+**Cost:** RDm_Walhalla.lox 0.84M triangles, ~1.35 s in the worker, 133 ms max main-thread stall. Riesending.lox 1.0M triangles, ~0.8 s, 33 ms stall. `computeWalls(data, { natural: false })` gives the exact, noise-free geometry (used by the shape tests).
+
+**Remaining:** Therion scraps are separate closed pieces, so seams and blocky steps between neighbouring scraps are still visible. Small dark seams can appear where tubes intersect.
+
+Dev-only: `window.__viewer` (scene, controls, camera, walls) for automated visual checks.

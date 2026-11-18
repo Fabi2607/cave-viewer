@@ -52,10 +52,16 @@ const FLAG_SPLAY   = 0x04;
  * Pure geometry — no Three.js scene objects — so it can be unit-tested.
  *
  * @param {{ legs: Array, stations?: Map, lrud?: Map, scraps?: Array }} caveData
- * @returns {{ positions: Float32Array, indices: Uint32Array, sources: Uint8Array,
- *             legSources: number[], scrapLegs: number }}
+ * With `natural` (default), tubes get extra rings along each leg and every
+ * wall vertex is displaced by smooth 3D noise scaled to the passage size.
+ *
+ * Positions are relative to `origin` (keeps Float32 precise at UTM-sized
+ * coordinates). Scraps are included (welded, consistently oriented).
+ *
+ * @returns {{ origin: number[], positions: Float32Array, normals: Float32Array,
+ *             indices: Uint32Array, sources: Uint8Array, legSources: number[], scrapLegs: number }}
  */
-export function computeWalls({ legs, stations, lrud, scraps }) {
+export function computeWalls({ legs, stations, lrud, scraps }, { natural = true } = {}) {
   // ------------------------------------------------------------------
   // Station graph (survey legs only), keyed by position so equated
   // stations and anonymous splay origins line up.
@@ -267,6 +273,7 @@ export function computeWalls({ legs, stations, lrud, scraps }) {
   // ------------------------------------------------------------------
   const pos = [];
   const vsrc = [];
+  const vscale = [];   // local passage size per vertex (drives noise amplitude)
   const idx = [];
 
   const sharedRing = new Map();   // node → ring (degree-2 stations)
@@ -293,6 +300,7 @@ export function computeWalls({ legs, stations, lrud, scraps }) {
         py[i] + c * f.r[1] + s * f.u[1],
         pz[i] + c * f.r[2] + s * f.u[2]);
       vsrc.push(src[k]);
+      vscale.push(radii[k]);
     }
     return { node: i, f, base, radii, src };
   }
@@ -317,9 +325,35 @@ export function computeWalls({ legs, stations, lrud, scraps }) {
       }
       if (s < best - 1e-9) { best = s; bestO = o; }
     }
+    const first = [], last = [];
+    let meanR = 0;
     for (let k = 0; k < K; k++) {
-      const a0 = ma(k), a1 = ma(k + 1), b0 = mb(k + bestO), b1 = mb(k + 1 + bestO);
-      idx.push(a0, b0, a1, b0, b1, a1);
+      first.push(ma(k)); last.push(mb(k + bestO));
+      meanR += vscale[first[k]] + vscale[last[k]];
+    }
+    meanR /= 2 * K;
+    // Intermediate rings so the walls can bend between stations
+    const len = Math.hypot(D[0], D[1], D[2]);
+    const segs = natural ? Math.max(1, Math.round(len / clamp(meanR, 1, 4))) : 1;
+    let prev = first;
+    for (let sgm = 1; sgm <= segs; sgm++) {
+      let cur = last;
+      if (sgm < segs) {
+        const t = sgm / segs;
+        cur = [];
+        for (let k = 0; k < K; k++) {
+          const a = first[k] * 3, b = last[k] * 3;
+          cur.push(pos.length / 3);
+          pos.push(pos[a] + (pos[b] - pos[a]) * t, pos[a + 1] + (pos[b + 1] - pos[a + 1]) * t, pos[a + 2] + (pos[b + 2] - pos[a + 2]) * t);
+          vsrc.push(vsrc[t < 0.5 ? first[k] : last[k]]);
+          vscale.push(vscale[first[k]] + (vscale[last[k]] - vscale[first[k]]) * t);
+        }
+      }
+      for (let k = 0; k < K; k++) {
+        const j = (k + 1) % K;
+        idx.push(prev[k], cur[k], prev[j], cur[k], cur[j], prev[j]);
+      }
+      prev = cur;
     }
   }
 
@@ -374,6 +408,7 @@ export function computeWalls({ legs, stations, lrud, scraps }) {
           py[i] + oy + (pos[v + 1] - py[i]) * sc,
           pz[i] + oz + (pos[v + 2] - pz[i]) * sc);
         vsrc.push(ring.src[k]);
+        vscale.push(ring.radii[k]);
       }
       const dome = { node: i, f: ring.f, base, radii: ring.radii, src: ring.src };
       stitchAligned(prev, dome, out);
@@ -382,6 +417,7 @@ export function computeWalls({ legs, stations, lrud, scraps }) {
     const apex = pos.length / 3;
     pos.push(px[i] + out[0] * ext, py[i] + out[1] * ext, pz[i] + out[2] * ext);
     vsrc.push(ring.src[0]);
+    vscale.push(meanR);
     const mp = mapper(prev, out);
     for (let k = 0; k < K; k++) idx.push(mp(k), apex, mp(k + 1));
   }
@@ -398,33 +434,92 @@ export function computeWalls({ legs, stations, lrud, scraps }) {
       for (let k = 0; k < K; k++) {
         const v = (r.base + k) * 3;
         const p = new Vector3(pos[v], pos[v + 1], pos[v + 2]);
-        p.src = r.src[k];
+        p.vid = r.base + k;
         pts.push(p);
       }
     }
     let hull;
     try { hull = new ConvexHull().setFromPoints(pts); } catch { return; }
-    const vmap = new Map();
-    const vid = p => {
-      let id = vmap.get(p);
-      if (id === undefined) {
-        id = pos.length / 3;
-        pos.push(p.x, p.y, p.z);
-        vsrc.push(p.src ?? SRC_APPROX);
-        vmap.set(p, id);
-      }
-      return id;
-    };
+    // Hull faces reuse the ring vertices, so the junction stays welded to its tubes
     for (const face of hull.faces) {
       const loop = [];
       let edge = face.edge;
-      do { loop.push(vid(edge.head().point)); edge = edge.next; } while (edge !== face.edge);
+      do { loop.push(edge.head().point.vid); edge = edge.next; } while (edge !== face.edge);
       for (let t = 1; t + 1 < loop.length; t++) idx.push(loop[0], loop[t], loop[t + 1]);
     }
   }
 
+  // ------------------------------------------------------------------
+  // Scraps: weld, make winding consistent and outward, so smooth normals
+  // don't cancel out (the cause of dark triangular patches).
+  // ------------------------------------------------------------------
+  const nodeGrid = buildPointGrid(px, py, pz, 8);
+  // Scrap triangles are long and thin; split them so the noise has vertices
+  // to move. Edge target from a triangle budget (~500k for scraps; bisection
+  // yields roughly 10·area/edge² triangles).
+  let scrapArea = 0;
+  for (const sc of scraps ?? []) {
+    for (let t = 0; t < sc.indices.length; t += 3) scrapArea += triArea(sc.positions, sc.indices[t], sc.indices[t + 1], sc.indices[t + 2]);
+  }
+  const scrapEdge = Math.max(0.8, Math.sqrt(scrapArea / 50000));
+  for (const sc of scraps ?? []) {
+    let { positions: sp, indices: si } = cleanScrap(sc.positions, sc.indices);
+    // Local passage size ≈ distance to the nearest station; interpolated for new vertices
+    let sscale = [];
+    for (let v = 0; v < sp.length; v += 3) sscale.push(clamp(nodeGrid.nearestDist(sp[v], sp[v + 1], sp[v + 2], 2), 0.5, 10));
+    if (natural) ({ positions: sp, indices: si, attr: sscale } = subdivideLongEdges(sp, si, scrapEdge, sscale));
+    const base = pos.length / 3;
+    for (let v = 0; v < sp.length; v += 3) {
+      pos.push(sp[v], sp[v + 1], sp[v + 2]);
+      vsrc.push(SRC_SCRAP);
+      vscale.push(sscale[v / 3]);
+    }
+    for (let t = 0; t < si.length; t++) idx.push(si[t] + base);
+  }
+
+  // ------------------------------------------------------------------
+  // Natural irregularity: displace along the normal by fractal noise
+  // ------------------------------------------------------------------
+  const nv = pos.length / 3;
+  let normals = vertexNormals(pos, idx);
+  if (natural) {
+    for (let v = 0; v < nv; v++) {
+      const sc = vscale[v];
+      const amp = clamp(0.12 * sc, 0.03, 0.8);
+      const wl = clamp(1.5 * sc, 1.2, 8);     // noise wavelength grows with passage size
+      const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+      const d = amp * fbm3(x / wl, y / wl, z / wl);
+      pos[v * 3] += normals[v * 3] * d;
+      pos[v * 3 + 1] += normals[v * 3 + 1] * d;
+      pos[v * 3 + 2] += normals[v * 3 + 2] * d;
+    }
+    normals = vertexNormals(pos, idx);
+  }
+
+  // Relative to the bounding-box centre for Float32 precision
+  const origin = [0, 0, 0];
+  if (nv) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let v = 0; v < nv; v++) {
+      for (let c = 0; c < 3; c++) {
+        const val = pos[v * 3 + c];
+        if (val < lo[c]) lo[c] = val;
+        if (val > hi[c]) hi[c] = val;
+      }
+    }
+    for (let c = 0; c < 3; c++) origin[c] = Math.round((lo[c] + hi[c]) / 2);
+  }
+  const positions = new Float32Array(nv * 3);
+  for (let v = 0; v < nv; v++) {
+    positions[v * 3] = pos[v * 3] - origin[0];
+    positions[v * 3 + 1] = pos[v * 3 + 1] - origin[1];
+    positions[v * 3 + 2] = pos[v * 3 + 2] - origin[2];
+  }
+
   return {
-    positions: new Float32Array(pos),
+    origin,
+    positions,
+    normals,
     indices: new Uint32Array(idx),
     sources: new Uint8Array(vsrc),
     legSources,
@@ -482,6 +577,233 @@ function bestSource(a, b) {
   let best = SRC_APPROX;
   for (let k = 0; k < a.length; k++) best = Math.min(best, a[k], b[k]);
   return best;
+}
+
+// Area-weighted smooth vertex normals (Float32Array)
+function vertexNormals(pos, idx) {
+  const nrm = new Float64Array(pos.length);
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const i of [a, b, c]) { nrm[i] += nx; nrm[i + 1] += ny; nrm[i + 2] += nz; }
+  }
+  const out = new Float32Array(pos.length);
+  for (let i = 0; i < pos.length; i += 3) {
+    const l = Math.hypot(nrm[i], nrm[i + 1], nrm[i + 2]);
+    if (l > 0) { out[i] = nrm[i] / l; out[i + 1] = nrm[i + 1] / l; out[i + 2] = nrm[i + 2] / l; }
+  }
+  return out;
+}
+
+// Conforming refinement: repeatedly bisect edges longer than maxEdge. Each
+// marked edge is split in both adjacent triangles (via a shared midpoint),
+// so no T-junctions or cracks appear when vertices are displaced later.
+// Winding is preserved.
+export function subdivideLongEdges(positions, indices, maxEdge, attr = null, maxPasses = 8) {
+  const pos = Array.from(positions);
+  const att = attr ? Array.from(attr) : null;   // per-vertex scalar, averaged at midpoints
+  let tris = Array.from(indices);
+  const ek = (a, b) => (a < b ? a * 4294967296 + b : b * 4294967296 + a);
+  const len2 = (a, b) => {
+    const dx = pos[a * 3] - pos[b * 3], dy = pos[a * 3 + 1] - pos[b * 3 + 1], dz = pos[a * 3 + 2] - pos[b * 3 + 2];
+    return dx * dx + dy * dy + dz * dz;
+  };
+  const lim2 = maxEdge * maxEdge;
+  for (let pass = 0; pass < maxPasses; pass++) {
+    const marked = new Set();
+    for (let t = 0; t < tris.length; t += 3) {
+      for (let e = 0; e < 3; e++) {
+        const a = tris[t + e], b = tris[t + (e + 1) % 3];
+        if (len2(a, b) > lim2) marked.add(ek(a, b));
+      }
+    }
+    if (marked.size === 0) break;
+    // Closure: a triangle with any marked edge also gets its longest edge
+    // marked (keeps bisection well-shaped)
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let t = 0; t < tris.length; t += 3) {
+        const a = tris[t], b = tris[t + 1], c = tris[t + 2];
+        const kab = ek(a, b), kbc = ek(b, c), kca = ek(c, a);
+        if (!marked.has(kab) && !marked.has(kbc) && !marked.has(kca)) continue;
+        const lab = len2(a, b), lbc = len2(b, c), lca = len2(c, a);
+        const kl = lab >= lbc && lab >= lca ? kab : lbc >= lca ? kbc : kca;
+        if (!marked.has(kl)) { marked.add(kl); changed = true; }
+      }
+    }
+    const mid = new Map();
+    const midpoint = (a, b) => {
+      const k = ek(a, b);
+      let m = mid.get(k);
+      if (m === undefined) {
+        m = pos.length / 3;
+        pos.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2);
+        if (att) att.push((att[a] + att[b]) / 2);
+        mid.set(k, m);
+      }
+      return m;
+    };
+    const out = [];
+    const refine = (a, b, c) => {
+      // Rotate so the edge to split is (a, b): longest if marked, else any marked
+      const edges = [[a, b, c], [b, c, a], [c, a, b]];
+      let pick = null, pickLen = -1;
+      for (const [x, y, z] of edges) {
+        if (!marked.has(ek(x, y))) continue;
+        const l = len2(x, y);
+        if (l > pickLen) { pick = [x, y, z]; pickLen = l; }
+      }
+      if (!pick) { out.push(a, b, c); return; }
+      const [x, y, z] = pick;
+      const m = midpoint(x, y);
+      refine(x, m, z);
+      refine(m, y, z);
+    };
+    for (let t = 0; t < tris.length; t += 3) refine(tris[t], tris[t + 1], tris[t + 2]);
+    tris = out;
+  }
+  return { positions: pos, indices: tris, attr: att };
+}
+
+// Weld duplicate vertices, drop degenerate triangles, orient every connected
+// component consistently and outward (positive signed volume).
+export function cleanScrap(positions, indices) {
+  const remap = new Int32Array(positions.length / 3);
+  const keyToId = new Map();
+  const out = [];
+  for (let v = 0; v < remap.length; v++) {
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
+    const key = `${Math.round(x * 200)},${Math.round(y * 200)},${Math.round(z * 200)}`;
+    let id = keyToId.get(key);
+    if (id === undefined) { id = out.length / 3; keyToId.set(key, id); out.push(x, y, z); }
+    remap[v] = id;
+  }
+  const tris = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = remap[indices[t]], b = remap[indices[t + 1]], c = remap[indices[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    if (triArea(out, a, b, c) < 1e-6) continue;
+    tris.push([a, b, c]);
+  }
+
+  // Undirected edge → triangles using it
+  const edgeTris = new Map();
+  const ek = (a, b) => (a < b ? `${a},${b}` : `${b},${a}`);
+  tris.forEach((tr, i) => {
+    for (let e = 0; e < 3; e++) {
+      const k = ek(tr[e], tr[(e + 1) % 3]);
+      let l = edgeTris.get(k);
+      if (!l) edgeTris.set(k, (l = []));
+      l.push(i);
+    }
+  });
+  const hasDirected = (tr, a, b) => (tr[0] === a && tr[1] === b) || (tr[1] === a && tr[2] === b) || (tr[2] === a && tr[0] === b);
+
+  const comp = new Int32Array(tris.length).fill(-1);
+  const components = [];
+  for (let seed = 0; seed < tris.length; seed++) {
+    if (comp[seed] >= 0) continue;
+    const members = [seed];
+    comp[seed] = components.length;
+    for (let q = 0; q < members.length; q++) {
+      const tr = tris[members[q]];
+      for (let e = 0; e < 3; e++) {
+        const a = tr[e], b = tr[(e + 1) % 3];
+        for (const j of edgeTris.get(ek(a, b))) {
+          if (comp[j] >= 0) continue;
+          // A consistently wound neighbour traverses the shared edge as b → a
+          if (hasDirected(tris[j], a, b)) { const t2 = tris[j]; [t2[1], t2[2]] = [t2[2], t2[1]]; }
+          comp[j] = components.length;
+          members.push(j);
+        }
+      }
+    }
+    components.push(members);
+  }
+  for (const members of components) {
+    let cx = 0, cy = 0, cz = 0;
+    for (const i of members) for (const v of tris[i]) { cx += out[v * 3]; cy += out[v * 3 + 1]; cz += out[v * 3 + 2]; }
+    const nC = members.length * 3;
+    cx /= nC; cy /= nC; cz /= nC;
+    let vol = 0;
+    for (const i of members) {
+      const [a, b, c] = tris[i].map(v => [out[v * 3] - cx, out[v * 3 + 1] - cy, out[v * 3 + 2] - cz]);
+      vol += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    if (vol < 0) for (const i of members) { const t2 = tris[i]; [t2[1], t2[2]] = [t2[2], t2[1]]; }
+  }
+  const idx = new Uint32Array(tris.length * 3);
+  tris.forEach((tr, i) => { idx[i * 3] = tr[0]; idx[i * 3 + 1] = tr[1]; idx[i * 3 + 2] = tr[2]; });
+  return { positions: out, indices: idx };
+}
+
+// Uniform hash grid over points for approximate nearest-distance queries
+function buildPointGrid(px, py, pz, cell) {
+  const grid = new Map();
+  const key = (ix, iy, iz) => `${ix},${iy},${iz}`;
+  for (let i = 0; i < px.length; i++) {
+    const k = key(Math.floor(px[i] / cell), Math.floor(py[i] / cell), Math.floor(pz[i] / cell));
+    let l = grid.get(k);
+    if (!l) grid.set(k, (l = []));
+    l.push(i);
+  }
+  return {
+    nearestDist(x, y, z, fallback) {
+      const ix = Math.floor(x / cell), iy = Math.floor(y / cell), iz = Math.floor(z / cell);
+      let best = Infinity;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+        const l = grid.get(key(ix + a, iy + b, iz + c));
+        if (!l) continue;
+        for (const i of l) best = Math.min(best, Math.hypot(px[i] - x, py[i] - y, pz[i] - z));
+      }
+      return best === Infinity ? fallback : best;
+    },
+  };
+}
+
+// --- 3D gradient noise (Perlin "improved noise", public-domain reference) ---
+const PERM = (() => {
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  let seed = 1337;
+  for (let i = 255; i > 0; i--) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [p[i], p[j]] = [p[j], p[i]];
+  }
+  const perm = new Uint8Array(512);
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+  return perm;
+})();
+const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+const lerp = (a, b, t) => a + (b - a) * t;
+function grad(h, x, y, z) {
+  const hh = h & 15;
+  const u = hh < 8 ? x : y;
+  const v = hh < 4 ? y : hh === 12 || hh === 14 ? x : z;
+  return ((hh & 1) ? -u : u) + ((hh & 2) ? -v : v);
+}
+function noise3(x, y, z) {
+  const fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z);
+  const X = fx & 255, Y = fy & 255, Z = fz & 255;
+  x -= fx; y -= fy; z -= fz;
+  const u = fade(x), v = fade(y), w = fade(z);
+  const P = PERM;
+  const A = P[X] + Y, AA = P[A] + Z, AB = P[A + 1] + Z, B = P[X + 1] + Y, BA = P[B] + Z, BB = P[B + 1] + Z;
+  return lerp(
+    lerp(lerp(grad(P[AA], x, y, z), grad(P[BA], x - 1, y, z), u),
+         lerp(grad(P[AB], x, y - 1, z), grad(P[BB], x - 1, y - 1, z), u), v),
+    lerp(lerp(grad(P[AA + 1], x, y, z - 1), grad(P[BA + 1], x - 1, y, z - 1), u),
+         lerp(grad(P[AB + 1], x, y - 1, z - 1), grad(P[BB + 1], x - 1, y - 1, z - 1), u), v),
+    w);
+}
+// Fractal noise in roughly [-1, 1]
+export function fbm3(x, y, z) {
+  return noise3(x, y, z) * 0.65 + noise3(x * 2.03 + 17.1, y * 2.03 - 5.3, z * 2.03 + 9.7) * 0.25
+       + noise3(x * 4.11 - 3.9, y * 4.11 + 12.2, z * 4.11 - 7.7) * 0.1;
 }
 
 // Give every non-source station an approximate size: inverse-distance blend

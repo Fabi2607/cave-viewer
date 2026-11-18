@@ -14,35 +14,15 @@ export { computeWalls, RING_SEGMENTS, SOURCE_INFO, SRC_SCRAP, SRC_SPLAY, SRC_LRU
  */
 export function buildWalls(caveData, entranceY = 0, depthRange = 0, computed = null) {
   const w = computed ?? computeWalls(caveData);
-
-  // Merge scraps (as walls) and generated tubes into a single geometry
-  const scraps = caveData.scraps ?? [];
-  let sv = 0, si = 0;
-  for (const sc of scraps) { sv += sc.positions.length / 3; si += sc.indices.length; }
-  const tv = w.positions.length / 3;
-  const totalV = sv + tv;
-
-  const positions = new Float32Array(totalV * 3);
-  const indices = new Uint32Array(si + w.indices.length);
-  const sources = new Uint8Array(totalV);
-  let vOff = 0, iOff = 0;
-  for (const sc of scraps) {
-    positions.set(sc.positions, vOff * 3);
-    for (let i = 0; i < sc.indices.length; i++) indices[iOff + i] = sc.indices[i] + vOff;
-    vOff += sc.positions.length / 3;
-    iOff += sc.indices.length;
-  }
-  // sources[0..sv) already SRC_SCRAP (0)
-  positions.set(w.positions, vOff * 3);
-  sources.set(w.sources, vOff);
-  for (let i = 0; i < w.indices.length; i++) indices[iOff + i] = w.indices[i] + vOff;
+  const { positions, normals, indices, sources, origin } = w;
+  const totalV = positions.length / 3;
 
   const depthCol = new Float32Array(totalV * 3);
   const srcCol = new Float32Array(totalV * 3);
   const c = new THREE.Color();
   const palette = SOURCE_INFO.map(s => new THREE.Color(s.color));
   for (let v = 0; v < totalV; v++) {
-    const y = positions[v * 3 + 1];
+    const y = positions[v * 3 + 1] + origin[1];
     const t = depthRange > 0 ? Math.max(0, Math.min(1, (entranceY - y) / depthRange)) : 0;
     c.setHSL(t * 0.667, 0.85, 0.55);
     depthCol[v * 3] = c.r; depthCol[v * 3 + 1] = c.g; depthCol[v * 3 + 2] = c.b;
@@ -52,23 +32,18 @@ export function buildWalls(caveData, entranceY = 0, depthRange = 0, computed = n
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   const depthAttr = new THREE.BufferAttribute(depthCol, 3);
   const srcAttr = new THREE.BufferAttribute(srcCol, 3);
   geo.setAttribute('color', depthAttr);
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
-  geo.computeVertexNormals();
   geo.computeBoundingSphere();
 
-  const material = new THREE.MeshStandardMaterial({
-    color: WALL_COLOR,
-    roughness: 0.92,
-    metalness: 0,
-    side: THREE.DoubleSide,
-    vertexColors: false,
-  });
+  const material = createRockMaterial();
 
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'walls-mesh';
+  mesh.position.set(origin[0], origin[1], origin[2]);
   const group = new THREE.Group();
   group.name = 'walls';
   group.add(mesh);
@@ -93,3 +68,77 @@ export function buildWalls(caveData, entranceY = 0, depthRange = 0, computed = n
   return group;
 }
 
+
+// ---------------------------------------------------------------------------
+// Rock material: MeshStandardMaterial plus procedural detail in object space
+// (positions are origin-relative, so float precision holds at UTM coords).
+//   - bump: fractal value noise perturbs the shading normal
+//   - tone: low-frequency brightness variation
+// Octaves fade out once they get smaller than a pixel to avoid shimmering.
+// ---------------------------------------------------------------------------
+
+const ROCK_GLSL = /* glsl */ `
+varying vec3 vCavePos;
+uniform float uCaveBump;
+float cvHash(vec3 p3) {             // Dave Hoskins, "Hash without Sine" (MIT)
+  p3 = fract(p3 * 0.1031);
+  p3 += dot(p3, p3.zyx + 31.32);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float cvNoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(cvHash(i), cvHash(i + vec3(1, 0, 0)), u.x),
+                 mix(cvHash(i + vec3(0, 1, 0)), cvHash(i + vec3(1, 1, 0)), u.x), u.y),
+             mix(mix(cvHash(i + vec3(0, 0, 1)), cvHash(i + vec3(1, 0, 1)), u.x),
+                 mix(cvHash(i + vec3(0, 1, 1)), cvHash(i + vec3(1, 1, 1)), u.x), u.y), u.z);
+}
+float cvFbm(vec3 p, float fw) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 4; i++) {
+    s += a * (1.0 - smoothstep(0.25, 0.7, fw)) * (cvNoise(p) - 0.5);
+    p = p * 2.07 + vec3(3.1, 1.7, 5.3);
+    fw *= 2.07;
+    a *= 0.5;
+  }
+  return s;
+}
+`;
+
+function createRockMaterial() {
+  const material = new THREE.MeshStandardMaterial({
+    color: WALL_COLOR,
+    roughness: 0.95,
+    metalness: 0,
+    side: THREE.DoubleSide,
+    vertexColors: false,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uCaveBump = { value: 0.12 };   // bump height in metres
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCavePos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCavePos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + ROCK_GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 cvP = vCavePos * 1.7;
+        float cvH = cvFbm(cvP, length(fwidth(cvP)));
+        vec3 cvQ = vCavePos * 0.22 + 11.0;
+        float cvTone = cvFbm(cvQ, length(fwidth(cvQ)));
+        diffuseColor.rgb *= clamp(1.0 + 0.45 * cvTone + 0.3 * cvH, 0.5, 1.5);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          // Bump from a procedural height (cf. three.js perturbNormalArb)
+          vec3 cvSp = -vViewPosition;
+          vec3 cvSx = dFdx(cvSp), cvSy = dFdy(cvSp);
+          vec3 cvR1 = cross(cvSy, normal), cvR2 = cross(normal, cvSx);
+          float cvDet = dot(cvSx, cvR1) * faceDirection;
+          vec2 cvDH = vec2(dFdx(cvH), dFdy(cvH)) * uCaveBump;
+          vec3 cvGrad = sign(cvDet) * (cvDH.x * cvR1 + cvDH.y * cvR2);
+          normal = normalize(abs(cvDet) * normal - cvGrad);
+        }`);
+  };
+  material.customProgramCacheKey = () => 'cave-rock';
+  return material;
+}

@@ -262,6 +262,9 @@ window.addEventListener('message', (e) => {
 });
 emit({ type: 'webview-ready' });
 
+// Dev-only debug handle (used by automated visual checks)
+if (import.meta.env.DEV) window.__viewer = { scene, controls, getActiveCamera, getWalls: () => currentWalls };
+
 // Dev: auto-load fixture only when running standalone (not embedded in an iframe)
 if (import.meta.env.DEV && window.self === window.top) {
   fetch('/fixtures/Maulwurfstunnel_Seitengang.3d')
