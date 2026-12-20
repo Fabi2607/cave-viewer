@@ -118,7 +118,7 @@ Visual and interactive changes are checked in headless Chromium: `vite` dev serv
 ## Releasing
 
 A release has three steps; do them only when asked:
-1. **cave-viewer:** push `main`.
+1. **cave-viewer:** push `main`. This also deploys publicly to Cloudflare Pages (`.forgejo/workflows/deploy.yml`).
 2. **GitHub Pages:** copy `dist/` into the `fabi2607.github.io` repo (replace `assets/index-*.js`), commit "Update cave viewer version" and push.
 3. **VS Code plugin:** in `therion-vscode-plugin`:
    - `npm install cave-viewer@git+https://git.tsaro.io/Riesending/cave-viewer.git`. npm 12 needs `allow-git=root`, which the plugin's `.npmrc` sets.

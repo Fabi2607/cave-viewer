@@ -24,6 +24,15 @@ npm test          # run vitest unit tests
 
 ## Deployment (Cloudflare Pages)
 
+Every push to `main` is tested, built and deployed to https://cave-viewer.pages.dev by `.forgejo/workflows/deploy.yml`. Pull requests are tested and built, but not deployed.
+
+The workflow needs two repository secrets (Settings → Actions → Secrets):
+
+- `CLOUDFLARE_API_TOKEN`: an API token with the *Account → Cloudflare Pages → Edit* permission
+- `CLOUDFLARE_ACCOUNT_ID`: shown by `npx wrangler whoami`
+
+### Manual deployment
+
 The site is uploaded directly with Wrangler (Cloudflare Pages' Git integration does not support Forgejo). Configuration is in `wrangler.jsonc`.
 
 ```bash

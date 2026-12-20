@@ -428,3 +428,9 @@ The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented
 
 - Added `wrangler` as a dev dependency, `wrangler.jsonc` (serves `dist/`), and `npm run deploy` (test → build → upload).
 - Uses direct upload because Cloudflare Pages' Git integration does not support Forgejo remotes.
+
+## 2026-12-20 — Automatic build and deploy
+
+- Added `.forgejo/workflows/deploy.yml`: pushes to `main` run tests, build and deploy to Cloudflare Pages; pull requests only test and build.
+- Installs with `npm ci --ignore-scripts` so the `prepare` script doesn't build a second time.
+- The Cloudflare token is passed only to the deploy step.
