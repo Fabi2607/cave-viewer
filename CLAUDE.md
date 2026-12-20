@@ -9,6 +9,7 @@ npm run dev       # dev server at http://localhost:5173 (auto-loads public/fixtu
 npm run build     # self-contained bundle in dist/
 npm run preview   # serve dist/ locally
 npm test          # vitest unit tests (test/)
+npm run deploy    # test, build, upload dist/ to Cloudflare Pages (public; only when asked)
 ```
 
 ## What this is

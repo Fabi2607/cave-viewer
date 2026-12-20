@@ -424,3 +424,7 @@ The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented
   - before the fix the message is dropped, after it RDm_Walhalla.lox loads (4589 stations, 4486 legs);
   - a cross-origin sibling frame posting `load-file` is still ignored (no load, no `load-error`).
 
+## 2026-12-20 — Cloudflare Pages deployment setup
+
+- Added `wrangler` as a dev dependency, `wrangler.jsonc` (serves `dist/`), and `npm run deploy` (test → build → upload).
+- Uses direct upload because Cloudflare Pages' Git integration does not support Forgejo remotes.
