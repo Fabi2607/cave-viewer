@@ -2,6 +2,7 @@
   "name": "cave-viewer",
   "version": "1.0.0",
   "description": "3D viewer for Survex .3d and Therion .lox cave survey files",
+  "license": "MIT",
   "type": "module",
   "files": [
     "dist"
