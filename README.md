@@ -49,3 +49,7 @@ Running `npm run deploy` on `main` updates production; on any other branch it cr
 ## Usage
 
 Open a `.3d` or `.lox` file via the postMessage API (see `PLAN.md` Phase 6) or drop it directly once file-drop support is added.
+
+## Licence
+
+[MIT](LICENSE)
