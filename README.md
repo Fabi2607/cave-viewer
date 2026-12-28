@@ -50,6 +50,10 @@ Running `npm run deploy` on `main` updates production; on any other branch it cr
 
 Open a `.3d` or `.lox` file via the postMessage API (see `PLAN.md` Phase 6) or drop it directly once file-drop support is added.
 
+## Bugs and changes
+
+Please report bugs [on GitHub](https://github.com/Fabi2607/cave-viewer/issues), and those of the Nextcloud app [in its own repository](https://github.com/Fabi2607/nextcloud-cave-viewer/issues). The repositories there are copies of those on Forgejo, which overwrite them: changes are merged [on Forgejo](https://git.tsaro.io/Riesending/cave-viewer).
+
 ## Licence
 
 [MIT](LICENSE)
