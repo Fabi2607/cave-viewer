@@ -440,6 +440,6 @@ The walls' paler variant (saturation 0.85, lightness 0.55) is now the documented
 - **Entrance names:** the station's comment (Therion: `station 1 "Name" entrance`), else the title of its own survey, else the station name without the prefix all stations share. In Untersberg.lox only 3 of 94 entrances have a comment. An entrance's comment or survey title is also on its station card.
 - **Survey titles:** each at the station nearest to the middle of its stations, sub-surveys included. A root survey is left out when surveys below it have titles, as the info bar names it. `.3d` files hold no survey titles, so they get entrance names only.
 - **Drawing:** one 2D canvas over the scene. Rank: entrances with a comment or title, survey titles by number of stations, entrances with only a station name. A label that would overlap one of higher rank is left out, so more appear when zooming in.
-- **Panel:** Layers → Entrances → Names, and Layers → Survey titles (only if the file has any). Both are on by default and remembered in `localStorage`.
+- **Panel:** Layers → Entrances → Names, and Layers → Survey titles (only if the file has any). Names are on by default, survey titles off; both are remembered in `localStorage`.
 - **Parser:** `.lox` data now has `surveys`, and its stations have `surveyId` and `comment`.
 - **Checked** in headless Chromium with Untersberg.lox and Riesending.lox: plan and elevation, zoomed in, both switches, the station card.

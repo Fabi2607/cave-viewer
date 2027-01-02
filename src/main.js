@@ -314,9 +314,13 @@ function setColorScale(kind) {
   requestRender();
 }
 
-// Entrance names and survey titles: shown unless switched off; remembered
+// Entrance names are shown by default, survey titles are not; the choice is remembered
 function loadNamesPref(kind) {
-  try { return localStorage.getItem(NAMES_KEY[kind]) !== 'off'; } catch { return true; }
+  const byDefault = kind === 'entrance';
+  try {
+    const saved = localStorage.getItem(NAMES_KEY[kind]);
+    return saved ? saved === 'on' : byDefault;
+  } catch { return byDefault; }
 }
 
 function setNamesShown(kind, on) {
