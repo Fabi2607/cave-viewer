@@ -44,7 +44,7 @@ const SHOT_SPLAY       = 0x10;
 /**
  * Parse a Therion .lox file.
  * @param {ArrayBuffer} arrayBuffer
- * @returns {{ stations: Map<string,{x,y,z,flags}>, legs: Array, scraps: Array, surfaces: Array, metadata: object }}
+ * @returns {{ stations: Map<string,{x,y,z,flags,surveyId,comment}>, legs: Array, scraps: Array, surfaces: Array, surveys: Array<{id,name,title,parent}>, metadata: object }}
  */
 export function parseLox(arrayBuffer) {
   const buf = new DataView(arrayBuffer);
@@ -117,7 +117,7 @@ export function parseLox(arrayBuffer) {
           let flags = 0;
           if (rawFlags & STN_SURFACE)  flags |= 0x01;
           if (rawFlags & STN_ENTRANCE) flags |= 0x04;
-          stations.push({ id, surveyId, name: str(dataBytes, namePtr), flags,
+          stations.push({ id, surveyId, name: str(dataBytes, namePtr), comment: str(dataBytes, commentPtr), flags,
             x: c0, y: c2, z: -c1 });
           break;
         }
@@ -206,7 +206,7 @@ export function parseLox(arrayBuffer) {
     const sName = surveyName.get(st.surveyId) ?? '';
     const fullName = sName ? `${sName}.${st.name}` : st.name;
     stationById.set(st.id, { x: st.x, y: st.y, z: st.z, name: fullName });
-    if (!isAnonymousName(st.name)) stationMap.set(fullName, { x: st.x, y: st.y, z: st.z, flags: st.flags });
+    if (!isAnonymousName(st.name)) stationMap.set(fullName, { x: st.x, y: st.y, z: st.z, flags: st.flags, surveyId: st.surveyId, comment: st.comment });
   }
 
   // Build LRUD map: stationName → {l, r, u, d} from shot endpoints
@@ -300,7 +300,7 @@ export function parseLox(arrayBuffer) {
   const rootSurvey = surveys.find(s => s.id !== 0 && s.parent === 0);
   const title = rootSurvey ? (rootSurvey.title || rootSurvey.name || 'Cave Survey') : 'Cave Survey';
 
-  return { stations: stationMap, legs, lrud, scraps: scrapMeshes, surfaces: surfaceMeshes, surfaceBitmaps: surfaceBitmapData, metadata: { title } };
+  return { stations: stationMap, legs, lrud, scraps: scrapMeshes, surfaces: surfaceMeshes, surfaceBitmaps: surfaceBitmapData, surveys, metadata: { title } };
 }
 
 function isAnonymousName(name) {

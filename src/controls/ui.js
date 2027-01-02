@@ -11,7 +11,7 @@ import { el, makeSection, makeButton, makeSwitchRow, makeLayerToggle, makeSegmen
 
 const COLLAPSED_KEY = 'cave-viewer.panel-collapsed';
 
-export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, onToggleProjection, onColorScale, setView, onOpenFile, onMeasureToggle, isPinned }) {
+export function createUI({ camera, controls, renderer, getCamera, getStations, onStationClick, onEmptyClick, onHighlight, onToggleProjection, onColorScale, onNames, setView, onOpenFile, onMeasureToggle, isPinned }) {
   // Panel: header (title + collapse) and a body rebuilt on every file load
   const panel = el('div', { id: 'toolbar' });
   const header = el('div', { className: 'panel-header' });
@@ -87,10 +87,11 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
 
   return {
     // buildWalls: lazy async () => THREE.Group (null if superseded), or null when there is nothing to build
-    update(centerline, stations, scraps, surfaces, buildWalls, name) {
+    // names: { entrance, survey, hasTitles }: which names are shown, and whether the file has survey titles
+    update(centerline, stations, scraps, surfaces, buildWalls, name, names) {
       search.reset();
       if (name) { title.textContent = name; title.title = name; }
-      buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl: stations ? search.el : null, viewBtns, projSeg, measureBtn, colorSeg });
+      buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl: stations ? search.el : null, viewBtns, projSeg, measureBtn, colorSeg, names, onNames });
     },
     /** Altitude colour scale: `top` (red) to `bottom` (blue), in metres; null hides it */
     /** Show the active colour scale: its kind on the switch, its spec in the legend. */
@@ -111,7 +112,7 @@ export function createUI({ camera, controls, renderer, getCamera, getStations, o
   };
 }
 
-function buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl, viewBtns, projSeg, measureBtn, colorSeg }) {
+function buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, fileRow, searchEl, viewBtns, projSeg, measureBtn, colorSeg, names, onNames }) {
   body.innerHTML = '';
 
   if (fileRow) body.append(fileRow);
@@ -138,8 +139,12 @@ function buildPanel(body, { centerline, stations, scraps, surfaces, buildWalls, 
     ['Entrances', stations?.getObjectByName('entrances')],
   ];
   for (const [label, obj] of simpleLayers) {
-    if (obj) layers.append(makeLayerToggle(label, obj).row);
+    if (!obj) continue;
+    const { row, sub } = makeLayerToggle(label, obj);
+    if (label === 'Entrances') sub.append(makeSwitchRow('Names', names.entrance, on => onNames('entrance', on)));
+    layers.append(row, sub);
   }
+  if (names.hasTitles) layers.append(makeSwitchRow('Survey titles', names.survey, on => onNames('survey', on)));
   if (scraps) {
     const { row, sub } = makeLayerToggle('Scraps', scraps);
     sub.append(makeSwitchRow('Colour scale', false, on => setDepthColor(on, scraps)));

@@ -110,6 +110,12 @@ describe('Maulwurfstunnel_Seitengang.lox', () => {
     }
   });
 
+  it('returns the surveys with their titles, and the survey of each station', () => {
+    const titled = result.surveys.filter(s => s.title);
+    expect(titled.map(s => s.title)).toEqual(['Riesending Maulwurfstunnel Seitengang']);
+    for (const st of result.stations.values()) expect(st.surveyId).toBe(titled[0].id);
+  });
+
   it('returns surfaces array (empty for this fixture which has no terrain grid)', () => {
     expect(Array.isArray(result.surfaces)).toBe(true);
     expect(result.surfaces.length).toBe(0);
