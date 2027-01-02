@@ -32,6 +32,7 @@ src/
     entranceDistance.js   along-passage distance to the nearest entrance (Dijkstra)
     stationDepth.js       depth below the highest connected station (per cave system); computeSystemTops
     systemDepthField.js   per-system depth for any point (nearest anchored station, grid lookup)
+    nameLabels.js         what the scene labels say: entrance names, survey titles and their places (pure)
   renderer/
     scene.js              renderer, scene, lights
     centerline.js         survey/splay/surface legs as LineSegments, depth-coloured
@@ -41,6 +42,7 @@ src/
     walls.js              walls mesh + rock material (shader noise); colour modes plain/depth/source
     wallsGeometry.js      wall reconstruction (scraps > splays > LRUD > approximation); pure, runs in the worker
     walls.worker.js, wallsClient.js   worker wrapper; falls back to the main thread if blob: workers are blocked
+    nameLabels.js         draws those labels on a 2D canvas over the scene; overlapping ones give way by rank
     depthColor.js         THE colour scale: altitude or per-system depth (lines, scraps, walls, legend)
     dispose.js            disposeObject(): frees geometries, materials, textures
     orientationGizmo.js   axis gizmo (bottom right)

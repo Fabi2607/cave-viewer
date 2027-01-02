@@ -16,6 +16,8 @@ import { createStationInfo } from './controls/stationInfo.js';
 import { computeEntranceDistances } from './graph/entranceDistance.js';
 import { computeStationDepths, computeSystemTops } from './graph/stationDepth.js';
 import { createSystemDepthField } from './graph/systemDepthField.js';
+import { entranceNames, surveyTitles } from './graph/nameLabels.js';
+import { createNameLabels } from './renderer/nameLabels.js';
 import { buildStationGraph } from './graph/stationGraph.js';
 import { disposeObject } from './renderer/dispose.js';
 
@@ -31,6 +33,7 @@ const { renderer, scene } = createScene(canvas);
 const { camera, controls, update: updateControls, setBoundingBox, setView, getActiveCamera, toggleOrtho } = createCamera(renderer, scene, requestRender);
 const orientationGizmo = createOrientationGizmo(renderer, camera, controls);
 
+const nameLabels = createNameLabels(renderer);
 const measureTool = createMeasureTool(scene, getActiveCamera, renderer);
 const stationInfo = createStationInfo(scene, getActiveCamera, renderer);
 
@@ -45,6 +48,7 @@ const ui = createUI({
   onHighlight: highlightStations,
   onToggleProjection: toggleProjection,
   onColorScale: setColorScale,
+  onNames: setNamesShown,
   setView,
   onOpenFile: loadData,
   onMeasureToggle: toggleMeasure,
@@ -62,6 +66,9 @@ let highlightMarker = null;
 const COLOR_SCALE_KEY = 'cave-viewer.color-scale';
 let colorScales = null;     // { altitude, depth|null } for the loaded file
 let colorScaleKind = loadColorScalePref();
+const NAMES_KEY = { entrance: 'cave-viewer.entrance-names', survey: 'cave-viewer.survey-titles' };
+const namesShown = { entrance: loadNamesPref('entrance'), survey: loadNamesPref('survey') };
+for (const kind in namesShown) nameLabels.setShown(kind, namesShown[kind]);
 
 function clearScene() {
   for (const obj of [currentCenterline, currentStations, currentScraps, currentSurfaces, currentWalls]) {
@@ -80,6 +87,7 @@ function clearScene() {
   }
   setMeasureMode(false);
   stationInfo.clear();
+  nameLabels.clear();
   stationsRef = null;
 }
 
@@ -113,11 +121,19 @@ function loadData(name, buffer) {
     currentCenterline = buildCenterline(caveData.legs, colorScale);
     // Depth below the highest station of each station's own cave system
     const depths = computeStationDepths(caveData.stations, caveData.legs, graph, tops);
-    currentStations   = buildStations(caveData.stations, depths, entranceDist, caveData.origin);
+    const entrances = entranceNames(caveData.stations, caveData.surveys);
+    currentStations   = buildStations(caveData.stations, depths, entranceDist, caveData.origin, entrances);
     stationsRef = currentStations;
 
     scene.add(currentCenterline);
     scene.add(currentStations);
+
+    const titles = surveyTitles(caveData.stations, caveData.surveys);
+    nameLabels.set(
+      [...entrances].map(([station, n]) => { const { x, y, z } = caveData.stations.get(station); return { ...n, x, y, z }; }),
+      titles,
+      currentStations.getObjectByName('entrances'),
+    );
 
     if (caveData.scraps && caveData.scraps.length > 0) {
       currentScraps = buildScraps(caveData.scraps, colorScale);
@@ -158,7 +174,7 @@ function loadData(name, buffer) {
 
     const box = new THREE.Box3().setFromObject(currentCenterline);
     setBoundingBox(box);
-    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, caveData.legs.length ? builder : null, name);
+    ui.update(currentCenterline, currentStations, currentScraps, currentSurfaces, caveData.legs.length ? builder : null, name, { ...namesShown, hasTitles: titles.length > 0 });
     showColorScale();
 
     const info = document.getElementById('info');
@@ -298,6 +314,22 @@ function setColorScale(kind) {
   requestRender();
 }
 
+// Entrance names are shown by default, survey titles are not; the choice is remembered
+function loadNamesPref(kind) {
+  const byDefault = kind === 'entrance';
+  try {
+    const saved = localStorage.getItem(NAMES_KEY[kind]);
+    return saved ? saved === 'on' : byDefault;
+  } catch { return byDefault; }
+}
+
+function setNamesShown(kind, on) {
+  namesShown[kind] = on;
+  try { localStorage.setItem(NAMES_KEY[kind], on ? 'on' : 'off'); } catch { /* storage unavailable */ }
+  nameLabels.setShown(kind, on);
+  requestRender();
+}
+
 function toggleProjection() {
   ui.setProjLabel(toggleOrtho());
 }
@@ -390,6 +422,7 @@ function frame() {
   }
   renderer.render(scene, getActiveCamera());
   orientationGizmo.render();
+  nameLabels.update(getActiveCamera());
   measureTool.update();
   stationInfo.update();
   if (animating) requestRender();

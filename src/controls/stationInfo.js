@@ -3,13 +3,16 @@ import { disposeObject } from '../renderer/dispose.js';
 
 /**
  * Fill a station card (shared by the hover tooltip and the pinned click label):
- * name, depth, distance to the nearest entrance and coordinates.
+ * name, an entrance's own name, depth, distance to the nearest entrance and coordinates.
  */
 export function fillStationCard(el, st) {
   el.replaceChildren();
   const name = document.createElement('div');
   name.className = 'card-name';
   name.textContent = st.name;
+  const sub = document.createElement('div');
+  sub.className = 'card-sub';
+  sub.textContent = st.title ?? '';
   const grid = document.createElement('dl');
   const row = (label, value) => {
     const dt = document.createElement('dt');
@@ -23,7 +26,7 @@ export function fillStationCard(el, st) {
   // Real map coordinates (scene x/z are relative to the local origin)
   row('E / N', `${(st.east ?? st.x).toFixed(1)} / ${(st.north ?? -st.z).toFixed(1)}`);
   row('Altitude', `${st.y.toFixed(1)} m`);
-  el.append(name, grid);
+  el.append(name, ...(st.title ? [sub] : []), grid);
 }
 
 export function createStationInfo(scene, getCamera, renderer) {
